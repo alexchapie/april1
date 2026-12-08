@@ -342,6 +342,7 @@ const DEF_PROGRAM={
   {id:"pulldown",n:"Lat pulldown",s:4,lo:8,hi:10},
   {id:"cable_row",n:"Seated cable row",s:3,lo:10,hi:10},
   {id:"db_row",n:"DB row",s:3,lo:10,hi:10,per:1,note:"Weight per arm."},
+  {id:"straight_pd",n:"Straight-arm pulldown",s:3,lo:12,hi:15,note:"Arms straight, pull the bar to your thighs with your lats."},
   {id:"db_curl",n:"DB curl",s:3,lo:10,hi:12,per:1},
   {id:"hammer",n:"Hammer curl",s:3,lo:10,hi:12,per:1},
   {id:"face_pull",n:"Face pull",s:3,lo:15,hi:15}]},
@@ -349,6 +350,7 @@ const DEF_PROGRAM={
   {id:"squat",n:"Squat",s:3,lo:6,hi:8,low:1,note:"Start at 185-195 lb. Add extra warm-up sets."},
   {id:"rdl",n:"Romanian deadlift",s:3,lo:8,hi:10,low:1,note:"Start at 135 lb."},
   {id:"leg_press",n:"Leg press",s:2,lo:10,hi:12,low:1},
+  {id:"leg_ext",n:"Leg extension",s:3,lo:12,hi:15,low:1},
   {id:"leg_curl",n:"Leg curl",s:3,lo:10,hi:12,low:1},
   {id:"calf",n:"Calf raise",s:3,lo:12,hi:15,low:1},
   {id:"rear_delt",n:"Rear delt fly",s:3,lo:15,hi:15,per:1}]},
@@ -378,7 +380,7 @@ const LIB={
   fly:{name:"Chest fly",items:[["cable_fly","Cable fly"],["pec_deck","Pec deck"],["db_fly","DB fly","per"]]},
   lateral:{name:"Side delts",items:[["lat_raise","Lateral raise","per"],["cable_lat","Cable lateral raise","per"],["m_lat","Machine lateral raise"]]},
   triceps:{name:"Triceps",items:[["pushdown","Tricep pushdown"],["rope_pd","Rope pushdown"],["oh_tri","Overhead tricep extension"],["skull","Skull crusher"],["dips","Dips","bw"],["cg_bench","Close-grip bench press"]]},
-  vpull:{name:"Lats (pull down)",items:[["pulldown","Lat pulldown"],["pullup","Pull-up","bw"],["asst_pullup","Assisted pull-up"],["sa_pulldown","Single-arm pulldown","per"]]},
+  vpull:{name:"Lats (pull down)",items:[["pulldown","Lat pulldown"],["straight_pd","Straight-arm pulldown"],["pullup","Pull-up","bw"],["asst_pullup","Assisted pull-up"],["sa_pulldown","Single-arm pulldown","per"]]},
   row:{name:"Back (row)",items:[["cable_row","Seated cable row"],["db_row","DB row","per"],["cs_row","Chest-supported row"],["m_row","Machine row"],["bb_row","Barbell row"],["tbar","T-bar row"]]},
   biceps:{name:"Biceps",items:[["db_curl","DB curl","per"],["hammer","Hammer curl","per"],["bb_curl","Barbell curl"],["cable_curl","Cable curl"],["preacher","Preacher curl"],["inc_curl","Incline DB curl","per"]]},
   rear:{name:"Rear delts",items:[["face_pull","Face pull"],["rear_delt","Rear delt fly","per"],["rev_pec","Reverse pec deck"]]},
@@ -386,9 +388,12 @@ const LIB={
   hinge:{name:"Hamstrings and glutes (hinge)",items:[["rdl","Romanian deadlift","low"],["db_rdl","DB Romanian deadlift","low per"],["hip_thrust","Hip thrust","low"],["back_ext","Back extension","low"]]},
   quads:{name:"Quads",items:[["leg_press","Leg press","low"],["leg_ext","Leg extension","low"],["lunge","Walking lunge","low per"]]},
   hams:{name:"Hamstrings (curl)",items:[["leg_curl","Leg curl","low"],["seated_curl","Seated leg curl","low"],["lying_curl","Lying leg curl","low"]]},
+  hips:{name:"Glutes and hips",items:[["adductor","Hip adductor machine","low"],["abductor","Hip abductor machine","low"],["kickback","Cable glute kickback","per"]]},
   calves:{name:"Calves",items:[["calf","Calf raise","low"],["seated_calf","Seated calf raise","low"],["lp_calf","Leg press calf raise","low"]]},
   abs:{name:"Abs",items:[["cable_crunch","Cable crunch"],["knee_raise","Hanging knee raise","bw"],["decline_situp","Decline sit-up"],["ab_wheel","Ab wheel rollout","bw"]]}
 };
+/* Muscle groups that fit each training day, used to offer swaps from the whole day. */
+const DAY_GROUPS={"1":["chest","incline","shoulder","fly","lateral","triceps"],"3":["vpull","row","biceps","rear"],"4":["squat","hinge","quads","hams","hips","calves","rear"],"5":["incline","chest","row","vpull","shoulder","lateral","triceps","biceps","rear"]};
 const LIBFLAT=[],GROUP_BY_ID={inc_press_f:"incline",sh_press_f:"shoulder",lat_raise_f:"lateral",tri_ext:"triceps",pulldown_f:"vpull",bi_curl:"biceps"};
 Object.keys(LIB).forEach(g=>LIB[g].items.forEach(it=>{
   const e={id:it[0],n:it[1],g:g};(it[2]||"").split(" ").forEach(f=>{if(f)e[f]=1;});LIBFLAT.push(e);GROUP_BY_ID[it[0]]=g;
@@ -424,8 +429,17 @@ try{const s0=JSON.parse(localStorage.getItem(LS_SET)||"null");if(s0&&typeof s0==
   if(s0.waterOz==null&&s0.water===8)S.water=5;
   /* Abs moved to a daily core workout: take the ab lifts out of a program saved before that change. */
   if(!s0.noAbs)stripAbs();
+  if(!s0.fill7)addFillers();
 }}catch(e){}
-S.noAbs=true;
+S.noAbs=true;S.fill7=true;
+/* Replace the removed ab lifts so Wednesday and Thursday have 7 lifts again (only if not already added or swapped in). */
+function addFillers(){
+  [["3","db_row",{id:"straight_pd",n:"Straight-arm pulldown",s:3,lo:12,hi:15,note:"Arms straight, pull the bar to your thighs with your lats."}],
+   ["4","leg_press",{id:"leg_ext",n:"Leg extension",s:3,lo:12,hi:15,low:1}]].forEach(f=>{
+    const p=S.program[f[0]];if(!p||p.ex.some(e=>e.id===f[2].id)||p.ex.length>=7)return;
+    const at=p.ex.findIndex(e=>e.id===f[1]);p.ex.splice(at<0?p.ex.length:at+1,0,f[2]);
+  });
+}
 function stripAbs(){
   Object.keys(S.program).forEach(k=>{const p=S.program[k];p.ex=p.ex.filter(e=>e.id!=="cable_crunch"&&e.id!=="knee_raise");});
   if(S.program["3"]&&S.program["3"].name==="Back, biceps, abs")S.program["3"].name="Back, biceps";
@@ -542,7 +556,7 @@ function importBackup(file){
       const inc=data.days[k];if(!inc||!/^\d{4}-\d{2}-\d{2}$/.test(k))return;
       const mine=days[k];if(!mine||(inc.updatedAt||0)>(mine.updatedAt||0)){days[k]=inc;added++;}
     });
-    if(data.settings&&typeof data.settings==="object"){Object.assign(S,data.settings);if(!data.settings.noAbs)stripAbs();S.noAbs=true;saveSettings();applyTheme();}
+    if(data.settings&&typeof data.settings==="object"){Object.assign(S,data.settings);if(!data.settings.noAbs)stripAbs();if(!data.settings.fill7)addFillers();S.noAbs=true;S.fill7=true;saveSettings();applyTheme();}
     const pics=data.pics||{};
     return Promise.all(Object.keys(pics).map(id=>fetch(pics[id]).then(r=>r.blob()).then(b=>picPut(id,b)))).then(()=>{
       cache();backupMsg="Restored "+added+" day"+(added===1?"":"s")+" from the backup.";toast(backupMsg);render();
@@ -1038,7 +1052,11 @@ function swapChoices(){
   /* Ways back to what was there before. */
   if(sw.mode==="train"&&sw.curId!==base.id)top.push({id:base.id,n:base.n,tag:"Planned lift",per:base.per,low:base.low,bw:base.bw});
   if(base.orig&&base.orig.id!==sw.curId&&!top.some(t=>t.id===base.orig.id))top.push(Object.assign({tag:"Original lift"},base.orig));
-  const groups=(g?[g]:Object.keys(LIB)).map(k=>({k:k,name:LIB[k].name,items:LIB[k].items.map(it=>LIBFLAT.find(e=>e.id===it[0])).filter(e=>!taken[e.id]&&!taken[e.n.toLowerCase()]&&!top.some(t=>t.id===e.id))}));
+  /* Same muscles first, then everything else that fits this day. */
+  const order=[];const addG=k=>{if(k&&LIB[k]&&order.indexOf(k)<0)order.push(k);};
+  addG(g);(DAY_GROUPS[sw.wd]||[]).forEach(addG);lifts.forEach(e=>addG(groupOf(e)));
+  if(!g)Object.keys(LIB).forEach(addG);
+  const groups=order.map(k=>({k:k,name:LIB[k].name,items:LIB[k].items.map(it=>LIBFLAT.find(e=>e.id===it[0])).filter(e=>!taken[e.id]&&!taken[e.n.toLowerCase()]&&!top.some(t=>t.id===e.id))}));
   return {top:top,groups:groups,g:g};
 }
 function choiceById(id){
@@ -1052,9 +1070,9 @@ function renderSheet(){
   const c=swapChoices(),cur_=sw.mode==="train"?(dayLifts(sw.d)[sw.idx]||sw.base):sw.base;
   const opt=e=>'<button class="swopt" data-act="sw-pick" data-id="'+e.id+'" aria-pressed="'+(sw.sel===e.id)+'"><span>'+esc(e.n)+'</span><small>'+esc(e.tag||flagsTxt(e))+'</small></button>';
   let o='<button class="shade" data-act="sw-close" aria-label="Close"></button><div class="sheetbox" role="dialog" aria-modal="true" aria-labelledby="swt">'+
-    '<h3 id="swt">Swap '+esc(cur_.n)+'</h3><p class="sub">'+(c.g?"Lifts that hit the same muscles. ":"")+'Sets and reps stay '+sw.base.s+' &times; '+(sw.base.lo===sw.base.hi?sw.base.hi:sw.base.lo+"-"+sw.base.hi)+'. Each lift keeps its own history.</p>';
+    '<h3 id="swt">Swap '+esc(cur_.n)+'</h3><p class="sub">Same-muscle lifts first, then others that fit '+WD[sw.wd]+'. Sets and reps stay '+sw.base.s+' &times; '+(sw.base.lo===sw.base.hi?sw.base.hi:sw.base.lo+"-"+sw.base.hi)+'. Each lift keeps its own history.</p>';
   if(c.top.length)o+='<div class="swlist">'+c.top.map(opt).join("")+'</div>';
-  c.groups.forEach(gr=>{if(!gr.items.length)return;o+=(c.g&&!c.top.length?"":'<p class="swg">'+esc(gr.name)+'</p>')+'<div class="swlist">'+gr.items.map(opt).join("")+'</div>';});
+  c.groups.forEach(gr=>{if(!gr.items.length)return;o+='<p class="swg">'+(gr.k===c.g?"Same muscles &middot; ":"")+esc(gr.name)+'</p><div class="swlist">'+gr.items.map(opt).join("")+'</div>';});
   o+='<p class="swg">Something else</p><input class="in" id="swc" placeholder="Type your own lift" aria-label="Type your own lift" value="'+esc(sw.custom)+'">';
   const ready=!!sw.sel;
   o+='<div class="sheetbtns">'+(sw.mode==="train"
@@ -1076,7 +1094,7 @@ function applySwap(scope){
   if(base.w1)nx.w1=base.w1;
   ["per","low","bw"].forEach(f=>{if(alt[f])nx[f]=1;});
   if(alt.note)nx.note=alt.note;
-  const g=groupOf(base)||alt.g;if(g)nx.g=g;
+  const g=alt.g||groupOf(base);if(g)nx.g=g;
   if(scope==="today"){
     edit(sw.d,day=>{day.swaps=day.swaps||{};if(alt.id===base.id)delete day.swaps[base.id];else day.swaps[base.id]=nx;});
     toast(alt.id===base.id?"Back to "+base.n:"Swapped to "+alt.n+" for today");
