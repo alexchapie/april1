@@ -319,21 +319,19 @@ const DEF_PROGRAM={
   {id:"lat_raise",n:"Lateral raise",s:4,lo:15,hi:15,per:1,note:"Start with 15s."},
   {id:"pushdown",n:"Tricep pushdown",s:3,lo:10,hi:12},
   {id:"oh_tri",n:"Overhead tricep extension",s:3,lo:10,hi:12,w1:2}]},
- "3":{name:"Back, biceps, abs",ex:[
+ "3":{name:"Back, biceps",ex:[
   {id:"pulldown",n:"Lat pulldown",s:4,lo:8,hi:10},
   {id:"cable_row",n:"Seated cable row",s:3,lo:10,hi:10},
   {id:"db_row",n:"DB row",s:3,lo:10,hi:10,per:1,note:"Weight per arm."},
   {id:"db_curl",n:"DB curl",s:3,lo:10,hi:12,per:1},
   {id:"hammer",n:"Hammer curl",s:3,lo:10,hi:12,per:1},
-  {id:"cable_crunch",n:"Cable crunch",s:3,lo:12,hi:15},
   {id:"face_pull",n:"Face pull",s:3,lo:15,hi:15}]},
- "4":{name:"Legs, core",ex:[
+ "4":{name:"Legs",ex:[
   {id:"squat",n:"Squat",s:3,lo:6,hi:8,low:1,note:"Start at 185-195 lb. Add extra warm-up sets."},
   {id:"rdl",n:"Romanian deadlift",s:3,lo:8,hi:10,low:1,note:"Start at 135 lb."},
   {id:"leg_press",n:"Leg press",s:2,lo:10,hi:12,low:1},
   {id:"leg_curl",n:"Leg curl",s:3,lo:10,hi:12,low:1},
   {id:"calf",n:"Calf raise",s:3,lo:12,hi:15,low:1},
-  {id:"knee_raise",n:"Hanging knee raise",s:3,lo:12,hi:12,bw:1},
   {id:"rear_delt",n:"Rear delt fly",s:3,lo:15,hi:15,per:1}]},
  "5":{name:"Upper body, moderate",ex:[
   {id:"inc_press_f",n:"Incline DB or barbell press",s:3,lo:8,hi:10},
@@ -382,7 +380,15 @@ try{const s0=JSON.parse(localStorage.getItem(LS_SET)||"null");if(s0&&typeof s0==
   Object.assign(S,s0);
   /* Water moved from 8 oz glasses to 20 oz bottles: an old default goal of 8 glasses becomes 5 bottles. */
   if(s0.waterOz==null&&s0.water===8)S.water=5;
+  /* Abs moved to a daily core workout: take the ab lifts out of a program saved before that change. */
+  if(!s0.noAbs)stripAbs();
 }}catch(e){}
+S.noAbs=true;
+function stripAbs(){
+  Object.keys(S.program).forEach(k=>{const p=S.program[k];p.ex=p.ex.filter(e=>e.id!=="cable_crunch"&&e.id!=="knee_raise");});
+  if(S.program["3"]&&S.program["3"].name==="Back, biceps, abs")S.program["3"].name="Back, biceps";
+  if(S.program["4"]&&S.program["4"].name==="Legs, core")S.program["4"].name="Legs";
+}
 function saveSettings(){try{localStorage.setItem(LS_SET,JSON.stringify(S));}catch(e){toast("Could not save settings");}}
 function applyTheme(){const r=document.documentElement;if(S.theme==="light"||S.theme==="dark")r.dataset.theme=S.theme;else delete r.dataset.theme;}
 applyTheme();
@@ -472,7 +478,7 @@ function importBackup(file){
       const inc=data.days[k];if(!inc||!/^\d{4}-\d{2}-\d{2}$/.test(k))return;
       const mine=days[k];if(!mine||(inc.updatedAt||0)>(mine.updatedAt||0)){days[k]=inc;added++;}
     });
-    if(data.settings&&typeof data.settings==="object"){Object.assign(S,data.settings);saveSettings();applyTheme();}
+    if(data.settings&&typeof data.settings==="object"){Object.assign(S,data.settings);if(!data.settings.noAbs)stripAbs();S.noAbs=true;saveSettings();applyTheme();}
     const pics=data.pics||{};
     return Promise.all(Object.keys(pics).map(id=>fetch(pics[id]).then(r=>r.blob()).then(b=>picPut(id,b)))).then(()=>{
       cache();backupMsg="Restored "+added+" day"+(added===1?"":"s")+" from the backup.";toast(backupMsg);render();
@@ -663,7 +669,11 @@ function trainHTML(){
   o+=bannerHTML(d);
   if(p){p.ex.forEach((ex,i)=>{o+=exHTML(ex,day,d,i,p.ex.length);});o+=finishHTML(day,d);}
   else o+=activityHTML(day,wd);
-  return o;
+  return o+coreHTML(day);
+}
+function coreHTML(day){
+  return '<section class="card ex'+(day.core?" done":"")+'"><div class="exhead"><h3>Daily core</h3><span class="sub">every day</span></div>'+
+    '<button class="chk" data-act="core" aria-pressed="'+(!!day.core)+'"><span class="box"></span>Core workout done</button></section>';
 }
 
 /* ---------- fuel tab ---------- */
@@ -684,9 +694,10 @@ function fuelTop(){
     ["Sleep "+S.sleep+" hours or more",(day.sleep||0)>=S.sleep],
     ["Water "+S.water+" bottles ("+(S.water*S.waterOz)+" oz)",wOk]
   ];
+  checks.push(["Core workout",!!day.core]);
   const n=checks.filter(c=>c[1]).length+(day.creatine?1:0);
   return '<div class="bars">'+barHTML("Calories",t.k,S.kcal,"kcal")+barHTML("Protein",t.p,S.p,"g")+barHTML("Steps",day.steps||0,S.steps,"")+barHTML("Sleep",day.sleep||0,S.sleep,"h")+'</div>'+
-    '<h3 class="mt">Daily checklist &middot; '+n+'/7</h3><div class="checks" style="margin-top:8px">'+
+    '<h3 class="mt">Daily checklist &middot; '+n+'/'+(checks.length+1)+'</h3><div class="checks" style="margin-top:8px">'+
     checks.map(c=>chkHTML(c[0],c[1],"",true)).join("")+chkHTML("Creatine taken",!!day.creatine,"creatine")+'</div>';
 }
 function waterHTML(day){
@@ -727,10 +738,11 @@ function reviewHTML(){
   const ws=weekStart(cur),we=addDays(ws,6),n=weekNo(ws),today=todayStr();
   let o='<section class="card" id="review"><div class="exhead"><h3>'+(n>=1&&n<=17?"Week "+n+" review":"Weekly review")+'</h3><span class="sub">'+fmt(ws)+' &ndash; '+fmt(we)+'</span></div>';
   if(ws>today)return o+'<p class="empty">This week hasn\'t started yet.</p></section>';
-  let tp=0,td=0,ap=0,ad=0;const K=[],Pr=[],Sl=[],St=[],Bw=[],Pbw=[],prs=[];
+  let tp=0,td=0,ap=0,ad=0,cp=0,cd=0;const K=[],Pr=[],Sl=[],St=[],Bw=[],Pbw=[],prs=[];
   for(let i=0;i<7;i++){
     const x=addDays(ws,i),day=days[x],wd=wdOf(x);
     if(prog(wd)){tp++;if(day&&day.train&&day.train.finished)td++;}else{ap++;if(day&&day.act&&day.act.done)ad++;}
+    if(x<=today){cp++;if(day&&day.core)cd++;}
     if(day){const t=totals(day);if(t.k)K.push(t.k);if(t.p)Pr.push(t.p);if(day.sleep)Sl.push(day.sleep);if(day.steps)St.push(day.steps);if(day.bw)Bw.push(day.bw);prs.push.apply(prs,prsOn(x));}
     const py=days[addDays(ws,i-7)];if(py&&py.bw)Pbw.push(py.bw);
   }
@@ -740,6 +752,7 @@ function reviewHTML(){
   o+='<div class="rvs">'+
     row("Workouts",td+" / "+tp,td>=tp)+
     row("Walks, calisthenics, rest",ad+" / "+ap,ad>=ap)+
+    row("Core workouts",cd+" / "+cp,cd>=cp)+
     row("Avg calories",kA!=null?Math.round(kA).toLocaleString()+' <small>/ '+S.kcal.toLocaleString()+'</small>':"&ndash;",kA!=null?Math.abs(kA-S.kcal)<=200:null)+
     row("Avg protein",pA!=null?Math.round(pA)+' g <small>/ '+S.p+'</small>':"&ndash;",pA!=null?pA>=S.p-10:null)+
     row("Avg sleep",sA!=null?r1(sA)+" h":"&ndash;",sA!=null?sA>=S.sleep:null)+
@@ -834,7 +847,7 @@ function summaryText(){
     const wd=wdOf(d),parts=[];
     if(x.bw)parts.push("weight "+x.bw);if(x.waist)parts.push("waist "+x.waist);if(x.sleep)parts.push("sleep "+x.sleep+"h");if(x.steps)parts.push("steps "+x.steps);
     const t=totals(x);if(t.k||t.p)parts.push(t.k+" kcal, "+t.p+"g protein");
-    const wn=waterN(x);if(wn)parts.push("water "+(wn*S.waterOz)+" oz");if(x.creatine)parts.push("creatine");
+    const wn=waterN(x);if(wn)parts.push("water "+(wn*S.waterOz)+" oz");if(x.core)parts.push("core workout done");if(x.creatine)parts.push("creatine");
     out.push(d+" "+WD[wd].slice(0,3)+": "+parts.join("; "));
     const p=prog(wd);
     if(p&&x.train){
@@ -1012,6 +1025,7 @@ document.body.addEventListener("click",e=>{
   }
   if(a==="actdone"){edit(d,day=>{day.act=day.act||{};day.act.done=!day.act.done;});render();return;}
   if(a==="creatine"){edit(d,day=>{day.creatine=!day.creatine;});render();return;}
+  if(a==="core"){edit(d,day=>{day.core=!day.core;});render();return;}
   if(a==="water+"||a==="water-"){edit(d,day=>{const n=Math.max(0,waterN(day)+(a==="water+"?1:-1));day.waterN=n;day.water=n>=S.water;});render();return;}
   if(a==="photoat"){edit(b.dataset.d,day=>{day.photos=!day.photos;});render();return;}
   if(a==="quick"){const q=S.meals[i];if(!q)return;edit(d,day=>{day.meals.push({n:q.n,k:+q.k||0,p:+q.p||0,t:Date.now()});});render();toast("Added "+q.n);return;}
