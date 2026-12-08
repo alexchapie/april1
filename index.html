@@ -184,7 +184,8 @@ select.in{padding:0 8px}
 .wbtn{width:52px;height:52px;border-radius:14px;border:1px solid var(--line);background:var(--surface2);font-size:26px;flex:none;padding:0}
 .wbtn.plus{background:var(--accent);color:var(--accent-ink);border-color:transparent}
 .glasses{flex:1;display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
-.glasses span{width:16px;height:22px;border-radius:3px 3px 7px 7px;border:2px solid var(--easy)}
+.glasses span{width:16px;height:30px;border-radius:6px 6px 5px 5px;border:2px solid var(--easy);position:relative}
+.glasses span::before{content:"";position:absolute;left:3px;right:3px;top:-6px;height:5px;border-radius:2px 2px 0 0;background:var(--easy)}
 .glasses span.on{background:var(--easy)}
 .pics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
 .pic{position:relative;display:block;aspect-ratio:3/4;border:1.5px dashed var(--line);border-radius:12px;overflow:hidden;background:var(--surface2);text-align:center}
@@ -377,9 +378,13 @@ const inDeload=d=>DELOADS.some(r=>d>=r[0]&&d<=r[1]);
 
 /* ---------- settings ---------- */
 const LS="april1-training-days-v1", LS_BACKUP="april1-last-backup", LS_SET="april1-settings-v1", LS_REST="april1-rest";
-const DEF_SET={kcal:2450,p:160,steps:8000,sleep:7,waist:29.5,water:8,autoRest:true,restBig:120,restSmall:75,sound:true,step:5,theme:"auto"};
+const DEF_SET={kcal:2450,p:160,steps:8000,sleep:7,waist:29.5,water:5,waterOz:20,autoRest:true,restBig:120,restSmall:75,sound:true,step:5,theme:"auto"};
 let S=Object.assign(clone(DEF_SET),{meals:clone(DEF_MEALS),program:clone(DEF_PROGRAM)});
-try{const s0=JSON.parse(localStorage.getItem(LS_SET)||"null");if(s0&&typeof s0==="object")Object.assign(S,s0);}catch(e){}
+try{const s0=JSON.parse(localStorage.getItem(LS_SET)||"null");if(s0&&typeof s0==="object"){
+  Object.assign(S,s0);
+  /* Water moved from 8 oz glasses to 20 oz bottles: an old default goal of 8 glasses becomes 5 bottles. */
+  if(s0.waterOz==null&&s0.water===8)S.water=5;
+}}catch(e){}
 function saveSettings(){try{localStorage.setItem(LS_SET,JSON.stringify(S));}catch(e){toast("Could not save settings");}}
 function applyTheme(){const r=document.documentElement;if(S.theme==="light"||S.theme==="dark")r.dataset.theme=S.theme;else delete r.dataset.theme;}
 applyTheme();
@@ -681,7 +686,7 @@ function fuelTop(){
     ["Calories within 200 of "+S.kcal.toLocaleString(),kOk],
     ["Steps "+S.steps.toLocaleString()+" or more",(day.steps||0)>=S.steps],
     ["Sleep "+S.sleep+" hours or more",(day.sleep||0)>=S.sleep],
-    ["Water "+S.water+" glasses",wOk]
+    ["Water "+S.water+" bottles ("+(S.water*S.waterOz)+" oz)",wOk]
   ];
   const n=checks.filter(c=>c[1]).length+(day.creatine?1:0);
   return '<div class="bars">'+barHTML("Calories",t.k,S.kcal,"kcal")+barHTML("Protein",t.p,S.p,"g")+barHTML("Steps",day.steps||0,S.steps,"")+barHTML("Sleep",day.sleep||0,S.sleep,"h")+'</div>'+
@@ -691,8 +696,9 @@ function fuelTop(){
 function waterHTML(day){
   const n=waterN(day),g=S.water;let dots="";
   for(let i=0;i<Math.max(g,n);i++)dots+='<span class="'+(i<n?"on":"")+'"></span>';
-  return '<section class="card"><div class="exhead"><h3>Water</h3><span class="target" id="waterCount">'+n+' / '+g+' glasses</span></div>'+
-    '<div class="water"><button class="wbtn" data-act="water-" aria-label="One less glass">&minus;</button><div class="glasses" aria-hidden="true">'+dots+'</div><button class="wbtn plus" data-act="water+" aria-label="One more glass">+</button></div></section>';
+  return '<section class="card"><div class="exhead"><h3>Water</h3><span class="target" id="waterCount">'+n+' / '+g+' bottles</span></div>'+
+    '<div class="water"><button class="wbtn" data-act="water-" aria-label="One less bottle">&minus;</button><div class="glasses" aria-hidden="true">'+dots+'</div><button class="wbtn plus" data-act="water+" aria-label="One more bottle">+</button></div>'+
+    '<p class="sub" style="margin-top:8px;text-align:center">'+(n*S.waterOz)+' of '+(g*S.waterOz)+' oz &middot; '+S.waterOz+' oz bottle</p></section>';
 }
 const ANGLES=[["front","Front"],["side","Side"],["back","Back"]];
 const imgTag=(id,alt)=>{const u=picURL(id);return u?'<img src="'+u+'" alt="'+esc(alt)+'">':"";};
@@ -832,7 +838,7 @@ function summaryText(){
     const wd=wdOf(d),parts=[];
     if(x.bw)parts.push("weight "+x.bw);if(x.waist)parts.push("waist "+x.waist);if(x.sleep)parts.push("sleep "+x.sleep+"h");if(x.steps)parts.push("steps "+x.steps);
     const t=totals(x);if(t.k||t.p)parts.push(t.k+" kcal, "+t.p+"g protein");
-    const wn=waterN(x);if(wn)parts.push("water "+wn+" glasses");if(x.creatine)parts.push("creatine");
+    const wn=waterN(x);if(wn)parts.push("water "+(wn*S.waterOz)+" oz");if(x.creatine)parts.push("creatine");
     out.push(d+" "+WD[wd].slice(0,3)+": "+parts.join("; "));
     const p=prog(wd);
     if(p&&x.train){
@@ -896,7 +902,7 @@ function settingsHTML(){
   const selRow=(k,label,opts)=>'<label class="srow"><span>'+label+'</span><select class="in" data-s="'+k+'">'+opts.map(o=>'<option value="'+o[0]+'"'+(String(S[k])===String(o[0])?" selected":"")+'>'+o[1]+'</option>').join("")+'</select></label>';
   let o='<section class="card"><h2>Settings</h2><p class="sub">Changes save right away.</p></section>';
   o+='<section class="card"><h3>Daily targets</h3>'+numRow("kcal","Calories","kcal","numeric")+numRow("p","Protein","g","numeric")+numRow("steps","Steps","steps","numeric")+
-    numRow("sleep","Sleep","hours")+numRow("water","Water","glasses","numeric")+numRow("waist","Waist goal","in")+'</section>';
+    numRow("sleep","Sleep","hours")+numRow("water","Water goal","bottles","numeric")+numRow("waterOz","Bottle size","oz","numeric")+numRow("waist","Waist goal","in")+'</section>';
   o+='<section class="card"><h3>Rest timer</h3>'+tog("autoRest","Start when you mark a set")+numRow("restBig","Heavy lifts (8 reps or less)","sec","numeric")+numRow("restSmall","Other lifts","sec","numeric")+tog("sound","Beep when rest is over")+
     '<p class="sub" style="margin-top:6px">Android phones also vibrate. iPhones don\'t let web apps vibrate, and the beep is silent when the ringer switch is off.</p></section>';
   o+='<section class="card"><h3>Logging and look</h3>'+selRow("step","Weight +/&minus; buttons",[[1,"1 lb"],[2.5,"2.5 lb"],[5,"5 lb"],[10,"10 lb"]])+selRow("theme","Theme",[["auto","Match phone"],["light","Light"],["dark","Dark"]])+'</section>';
