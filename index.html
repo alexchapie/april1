@@ -280,6 +280,33 @@ textarea.sum{width:100%;height:120px;border:1px solid var(--line);border-radius:
 .sheetbtns{position:sticky;bottom:calc(-16px - env(safe-area-inset-bottom));background:var(--surface);padding:10px 0 4px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .sheetbtns .btn:disabled{opacity:.4;cursor:default}
 body.sheet-open{overflow:hidden}
+#cam{position:fixed;inset:0;z-index:30;background:#000;color:#fff}
+#cam[hidden]{display:none}
+#camv{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#camv.mirror{transform:scaleX(-1)}
+#camui{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none}
+#camui>*{pointer-events:auto}
+.camtop{display:flex;justify-content:space-between;padding:calc(10px + env(safe-area-inset-top)) 14px 0}
+.camic{width:48px;height:48px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:22px;padding:0}
+.campanel{background:var(--surface);color:var(--ink);border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));width:100%;max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:8px}
+.campanel.slim{background:none;padding-top:0}
+.campanel.slim .btn{background:rgba(0,0,0,.55);color:#fff;border-color:#fff}
+.campanel h3{font:700 22px/1.1 var(--font-d)}
+.camchips{display:flex;gap:8px;margin-bottom:6px}
+.camchips button{flex:1;height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);font-weight:700;font-size:16px;color:var(--ink)}
+.camchips button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:transparent}
+.camgo{width:100%;height:52px;font-size:18px}
+.camerr{color:var(--fail);font-size:14px;font-weight:600}
+.camrun{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-shadow:0 2px 16px rgba(0,0,0,.7);pointer-events:none}
+.camrun b{font:700 min(48vw,300px)/1 var(--font-d)}
+.camrun span{font:700 40px/1 var(--font-d);text-transform:uppercase;letter-spacing:1px}
+.camdots{display:flex;justify-content:center;gap:8px;padding:0 0 12px}
+.camdots span{padding:6px 12px;border-radius:99px;background:rgba(0,0,0,.55);font-size:14px;font-weight:700;color:#bbb}
+.camdots .now{background:var(--accent);color:var(--accent-ink)}
+.camdots .got{background:#2e9e5b;color:#fff}
+#camflash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+#camflash.go{animation:camflash .45s ease-out}
+@keyframes camflash{from{opacity:.9}to{opacity:0}}
 .exedtop .in{height:42px}
 .icon{height:42px;border-radius:10px;border:1px solid var(--line);background:var(--surface);font-size:16px;padding:0}
 .exednums{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
@@ -309,6 +336,7 @@ body.sheet-open{overflow:hidden}
 <div id="timer" hidden><div class="tin"><div class="tbar"><i id="tfill"></i></div><div class="trow"><div><small id="tlabel">Rest</small><b id="ttime">0:00</b></div><button data-act="rest-15" aria-label="15 seconds less">&minus;15</button><button data-act="rest+15" aria-label="15 seconds more">+15</button><button data-act="restskip">Skip</button></div></div></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="sheet" hidden></div>
+<div id="cam" hidden></div>
 
 <nav class="tabs" aria-label="Sections">
   <button data-tab="train">Train</button>
@@ -533,15 +561,117 @@ function shrink(file){
     img.onerror=()=>rej(new Error("read"));img.src=url;
   });
 }
-function savePic(file,angle,d){
-  picMsg="Saving "+angle+" photo...";const pm=$("picStatus");if(pm)pm.textContent=picMsg;
-  const old=(getDay(d).pics||{})[angle],id="p"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-  shrink(file).then(blob=>picPut(id,blob).then(()=>{urls[id]=URL.createObjectURL(blob);})).then(()=>{
+function storePic(blob,angle,d){
+  const id="p"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+  return picPut(id,blob).then(()=>{
+    urls[id]=URL.createObjectURL(blob);
+    const old=(getDay(d).pics||{})[angle];
     edit(d,day=>{day.pics=day.pics||{};day.pics[angle]=id;day.photos=true;});
     if(old){picDel(old).catch(()=>{});if(urls[old]){URL.revokeObjectURL(urls[old]);delete urls[old];}}
-    picMsg="Saved.";render();
-  }).catch(()=>{picMsg="Could not save that photo. Try again, or pick a smaller one.";render();});
+  });
 }
+function savePic(file,angle,d){
+  picMsg="Saving "+angle+" photo...";const pm=$("picStatus");if(pm)pm.textContent=picMsg;
+  shrink(file).then(blob=>storePic(blob,angle,d)).then(()=>{picMsg="Saved.";render();})
+    .catch(()=>{picMsg="Could not save that photo. Try again, or pick a smaller one.";render();});
+}
+
+/* ---------- hands-free photo timer: all 3 poses in one run ---------- */
+let cam=null;
+const CAM_DELAYS=[5,10,15,20],CAM_GAPS=[5,8,12];
+function camTone(freq,len){
+  if(!actx||!S.sound)return;const t=actx.currentTime,g=actx.createGain(),os=actx.createOscillator();
+  os.frequency.value=freq;os.connect(g);g.connect(actx.destination);
+  g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.4,t+0.02);g.gain.exponentialRampToValueAtTime(0.0001,t+len);os.start(t);os.stop(t+len+0.02);
+}
+function camSay(text){try{if(S.sound&&window.speechSynthesis){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.rate=1.05;speechSynthesis.speak(u);}}catch(e){}}
+function camStopStream(){if(cam&&cam.stream){cam.stream.getTracks().forEach(t=>t.stop());cam.stream=null;}}
+function camClear(){if(cam){clearInterval(cam.iv);cam.iv=null;}}
+function camShots(){return cam?cam.shots:{};}
+function camStream(){
+  camStopStream();
+  const v=$("camv");if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){cam.err="This browser can't open the camera here. Use the photo slots instead.";renderCam();return;}
+  navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:cam.face,width:{ideal:1920},height:{ideal:1920}}}).then(s=>{
+    if(!cam){s.getTracks().forEach(t=>t.stop());return;}
+    cam.stream=s;cam.err="";const vv=$("camv");if(vv){vv.srcObject=s;vv.play().catch(()=>{});}renderCam();
+  }).catch(()=>{if(!cam)return;cam.err="No camera access. Allow the camera for this app (Settings > Safari > Camera on iPhone), or use the photo slots.";renderCam();});
+}
+function openCam(){
+  cam={d:cur,face:S.camFace||"environment",delay:S.camDelay||10,gap:S.camGap||8,stage:"setup",step:0,left:0,shots:{},err:"",stream:null,iv:null};
+  document.body.classList.add("sheet-open");$("cam").hidden=false;
+  $("cam").innerHTML='<video id="camv" playsinline muted autoplay></video><div id="camui"></div><div id="camflash"></div>';
+  renderCam();camStream();
+}
+function closeCam(){
+  camClear();camStopStream();try{window.speechSynthesis&&speechSynthesis.cancel();}catch(e){}
+  if(cam)Object.values(cam.shots).forEach(s=>URL.revokeObjectURL(s.url));
+  cam=null;$("cam").hidden=true;$("cam").innerHTML="";document.body.classList.remove("sheet-open");render();
+}
+function camGrab(){
+  const v=$("camv");if(!v||!v.videoWidth)return Promise.reject(new Error("no frame"));
+  const s=Math.min(1,1400/Math.max(v.videoWidth,v.videoHeight)),c=document.createElement("canvas");
+  c.width=Math.round(v.videoWidth*s);c.height=Math.round(v.videoHeight*s);c.getContext("2d").drawImage(v,0,0,c.width,c.height);
+  return new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error("encode")),"image/jpeg",0.85));
+}
+function camStart(){
+  if(!cam||!cam.stream)return;
+  Object.values(cam.shots).forEach(s=>URL.revokeObjectURL(s.url));cam.shots={};
+  cam.stage="run";cam.step=0;camCount(cam.delay);
+}
+function camCount(sec){
+  camClear();const a=ANGLES[cam.step];cam.left=sec;
+  camSay(cam.step===0?a[1]+" photo in "+sec+" seconds":"Turn for your "+a[1].toLowerCase()+" photo");
+  renderCam();
+  const end=Date.now()+sec*1000;
+  cam.iv=setInterval(()=>{
+    if(!cam)return;const left=Math.ceil((end-Date.now())/1000);
+    if(left!==cam.left){cam.left=left;if(left>0&&left<=3)camTone(880,0.15);renderCam();}
+    if(left<=0){camClear();camSnap();}
+  },100);
+}
+function camSnap(){
+  const a=ANGLES[cam.step];
+  camGrab().then(b=>{
+    if(!cam)return;camTone(1320,0.3);const f=$("camflash");if(f){f.classList.remove("go");void f.offsetWidth;f.classList.add("go");}
+    cam.shots[a[0]]={blob:b,url:URL.createObjectURL(b)};
+    if(cam.step<ANGLES.length-1){cam.step++;camCount(cam.gap);}
+    else{cam.stage="review";camSay("All three done");renderCam();}
+  }).catch(()=>{if(!cam)return;cam.stage="setup";cam.err="The camera didn't give a picture. Try again.";renderCam();});
+}
+function camSave(){
+  const d=cam.d,list=ANGLES.filter(a=>cam.shots[a[0]]).map(a=>[a[0],cam.shots[a[0]].blob]);
+  cam.stage="saving";renderCam();
+  list.reduce((p,x)=>p.then(()=>storePic(x[1],x[0],d)),Promise.resolve())
+    .then(()=>{picMsg="Saved front, side and back.";closeCam();toast("Progress photos saved");})
+    .catch(()=>{if(!cam)return;cam.stage="review";cam.err="Could not save. Try again.";renderCam();});
+}
+function camChips(act,vals,curV){return '<div class="camchips">'+vals.map(v=>'<button data-act="'+act+'" data-v="'+v+'" aria-pressed="'+(v===curV)+'">'+v+'s</button>').join("")+'</div>';}
+function renderCam(){
+  const ui=$("camui"),v=$("camv");if(!cam||!ui)return;
+  if(v)v.classList.toggle("mirror",cam.face==="user");
+  const top='<div class="camtop"><button class="camic" data-act="cam-close" aria-label="Close camera">&#10005;</button>'+
+    (cam.stage==="setup"?'<button class="camic" data-act="cam-flip" aria-label="Switch camera">&#8644;</button>':'')+'</div>';
+  const dots='<div class="camdots">'+ANGLES.map((a,i)=>'<span class="'+(cam.shots[a[0]]?"got":i===cam.step&&cam.stage==="run"?"now":"")+'">'+a[1]+'</span>').join("")+'</div>';
+  let o=top;
+  if(cam.stage==="setup"){
+    o+='<div class="campanel"><h3>Hands-free photos</h3><p class="sub">Prop your phone up, tap Start, and step back. It takes front, side and back in one run and beeps before each shot.</p>'+
+      '<span class="lbl">Time to get in place</span>'+camChips("cam-delay",CAM_DELAYS,cam.delay)+
+      '<span class="lbl">Time to turn between photos</span>'+camChips("cam-gap",CAM_GAPS,cam.gap)+
+      (cam.err?'<p class="camerr">'+esc(cam.err)+'</p>':'')+
+      '<button class="btn solid camgo" data-act="cam-start"'+(cam.stream?'':' disabled')+'>'+(cam.stream?'Start':'Opening camera...')+'</button></div>';
+  }else if(cam.stage==="run"){
+    const a=ANGLES[cam.step];
+    o+='<div class="camrun"><b>'+Math.max(cam.left,0)+'</b><span>'+(cam.step===0?a[1]:"Turn: "+a[1])+'</span></div>'+dots+
+      '<div class="campanel slim"><button class="btn camgo" data-act="cam-stop">Stop</button></div>';
+  }else{
+    o+='<div class="campanel"><h3>Keep these?</h3><div class="pics">'+ANGLES.map(a=>{const s=cam.shots[a[0]];
+      return '<div class="pic">'+(s?'<img src="'+s.url+'" alt="'+a[1]+' photo">':'<span>+</span>')+'<em>'+a[1]+'</em></div>';}).join("")+'</div>'+
+      (cam.err?'<p class="camerr">'+esc(cam.err)+'</p>':'')+
+      '<div class="sheetbtns"><button class="btn" data-act="cam-redo">Redo all</button><button class="btn solid" data-act="cam-save"'+(cam.stage==="saving"?' disabled':'')+'>'+(cam.stage==="saving"?"Saving...":"Save all 3")+'</button></div></div>';
+  }
+  ui.innerHTML=o;
+}
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&cam&&cam.stage==="run"){camClear();cam.stage="setup";cam.err="Stopped because the app went to the background.";renderCam();}});
 
 /* ---------- backup ---------- */
 const blobToData=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(r.error);r.readAsDataURL(b);});
@@ -811,6 +941,7 @@ const imgTag=(id,alt)=>{const u=picURL(id);return u?'<img src="'+u+'" alt="'+esc
 function picsHTML(day,d){
   const pics=day.pics||{};
   return '<section class="card"><h3>Progress photos</h3><p class="sub" style="margin-top:4px">Tap a slot to take or pick a photo for '+fmt(d)+'. Same lighting and distance each time. Photos stay on this device.</p>'+
+    '<button class="btn solid" data-act="cam-open" style="width:100%;margin-top:10px">Hands-free: timer takes all 3</button>'+
     '<div class="pics">'+ANGLES.map(a=>{const id=pics[a[0]],img=id?imgTag(id,a[1]+" photo, "+fmt(d)):"";
       return '<label class="pic">'+(img||'<span>'+(id?"…":"+")+'</span>')+'<em>'+a[1]+'</em><input type="file" accept="image/*" data-f="pic" data-angle="'+a[0]+'" aria-label="'+a[1]+' photo"></label>';}).join("")+
     '</div><p class="sub" id="picStatus" style="margin-top:8px">'+esc(picMsg)+'</p></section>';
@@ -1122,7 +1253,7 @@ function applySwap(scope){
   }
   sw=null;renderSheet();render();
 }
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&sw)closeSwap();});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){if(cam)closeCam();else if(sw)closeSwap();}});
 
 /* ---------- rendering ---------- */
 function renderHead(){
@@ -1149,6 +1280,18 @@ document.body.addEventListener("click",e=>{
   if(tb){tab=tb.dataset.tab;render();window.scrollTo(0,0);return;}
   const b=e.target.closest("[data-act]");if(!b||b.disabled)return;
   const a=b.dataset.act,d=cur,ex=exOf(b),i=+b.dataset.i;
+  if(a==="cam-open"){openCam();return;}
+  if(a.startsWith("cam-")&&cam){
+    if(a==="cam-close"){closeCam();return;}
+    if(a==="cam-flip"){cam.face=cam.face==="user"?"environment":"user";S.camFace=cam.face;saveSettings();cam.err="";renderCam();camStream();return;}
+    if(a==="cam-delay"){cam.delay=+b.dataset.v;S.camDelay=cam.delay;saveSettings();renderCam();return;}
+    if(a==="cam-gap"){cam.gap=+b.dataset.v;S.camGap=cam.gap;saveSettings();renderCam();return;}
+    if(a==="cam-start"){camStart();return;}
+    if(a==="cam-stop"){camClear();try{speechSynthesis.cancel();}catch(x){}cam.stage="setup";cam.err="";renderCam();return;}
+    if(a==="cam-redo"){cam.err="";camStart();return;}
+    if(a==="cam-save"){camSave();return;}
+    return;
+  }
   if(a==="prev"){goDay(addDays(cur,-1));return;}
   if(a==="next"){goDay(addDays(cur,1));return;}
   if(a==="today"){goDay(todayStr());return;}
