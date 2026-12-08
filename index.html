@@ -261,7 +261,25 @@ textarea.sum{width:100%;height:120px;border:1px solid var(--line);border-radius:
 .pday[open] summary::after{transform:rotate(90deg)}
 .pday .in{font-size:16px}
 .exed{border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:10px;display:grid;gap:8px;background:var(--bg)}
-.exedtop{display:grid;grid-template-columns:1fr 38px 38px 38px;gap:4px}
+.exedtop{display:grid;grid-template-columns:1fr 38px 38px 38px 38px;gap:4px}
+/* swap */
+.exright{display:flex;flex-direction:column;align-items:flex-end;gap:2px}
+.swapbtn{border:0;background:none;color:var(--accent);font-weight:600;font-size:14px;padding:4px 0;min-height:32px}
+.swnote{font-size:13px;color:var(--muted)}
+.linkbtn{border:0;background:none;color:var(--accent);font-weight:600;padding:0 2px;text-decoration:underline;font-size:13px}
+#sheet{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;justify-content:flex-end}
+#sheet .shade{position:absolute;inset:0;background:rgba(0,0,0,.5);border:0;padding:0;cursor:default}
+.sheetbox{position:relative;background:var(--surface);border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto;width:100%;max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
+.sheetbox h3{font:700 22px/1.1 var(--font-d)}
+.swg{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-top:6px}
+.swlist{display:grid;gap:6px}
+.swopt{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:48px;padding:0 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);text-align:left;font-weight:600;font-size:16px}
+.swopt small{color:var(--muted);font-weight:500;font-size:12px;white-space:nowrap}
+.swopt[aria-pressed="true"]{border-color:var(--accent);background:var(--accent);color:var(--accent-ink)}
+.swopt[aria-pressed="true"] small{color:inherit}
+.sheetbtns{position:sticky;bottom:calc(-16px - env(safe-area-inset-bottom));background:var(--surface);padding:10px 0 4px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sheetbtns .btn:disabled{opacity:.4;cursor:default}
+body.sheet-open{overflow:hidden}
 .exedtop .in{height:42px}
 .icon{height:42px;border-radius:10px;border:1px solid var(--line);background:var(--surface);font-size:16px;padding:0}
 .exednums{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
@@ -290,6 +308,7 @@ textarea.sum{width:100%;height:120px;border:1px solid var(--line);border-radius:
 
 <div id="timer" hidden><div class="tin"><div class="tbar"><i id="tfill"></i></div><div class="trow"><div><small id="tlabel">Rest</small><b id="ttime">0:00</b></div><button data-act="rest-15" aria-label="15 seconds less">&minus;15</button><button data-act="rest+15" aria-label="15 seconds more">+15</button><button data-act="restskip">Skip</button></div></div></div>
 <div id="toast" role="status" aria-live="polite"></div>
+<div id="sheet" hidden></div>
 
 <nav class="tabs" aria-label="Sections">
   <button data-tab="train">Train</button>
@@ -351,6 +370,29 @@ const PHASES=[
   {n:"Deload and compare",a:"2027-03-29",b:"2027-04-01",t:"Half volume, then compare to day one"}
 ];
 const DELOADS=[["2027-01-25","2027-01-31"],["2027-03-29","2027-04-01"]];
+/* Swap library: lifts grouped by the muscles they train. Flags: per = per arm, low = 10 lb jumps, bw = bodyweight. */
+const LIB={
+  chest:{name:"Chest press",items:[["db_bench","DB bench","per"],["bb_bench","Barbell bench press"],["m_chest","Machine chest press"],["smith_bench","Smith machine bench"],["pushup","Push-up","bw"]]},
+  incline:{name:"Incline press",items:[["inc_db","Incline DB press","per"],["inc_bb","Incline barbell press"],["inc_m","Incline machine press"],["inc_smith","Incline Smith press"]]},
+  shoulder:{name:"Shoulder press",items:[["sh_press","Shoulder press"],["db_sh","Seated DB shoulder press","per"],["m_sh","Machine shoulder press"],["arnold","Arnold press","per"],["landmine","Landmine press"]]},
+  fly:{name:"Chest fly",items:[["cable_fly","Cable fly"],["pec_deck","Pec deck"],["db_fly","DB fly","per"]]},
+  lateral:{name:"Side delts",items:[["lat_raise","Lateral raise","per"],["cable_lat","Cable lateral raise","per"],["m_lat","Machine lateral raise"]]},
+  triceps:{name:"Triceps",items:[["pushdown","Tricep pushdown"],["rope_pd","Rope pushdown"],["oh_tri","Overhead tricep extension"],["skull","Skull crusher"],["dips","Dips","bw"],["cg_bench","Close-grip bench press"]]},
+  vpull:{name:"Lats (pull down)",items:[["pulldown","Lat pulldown"],["pullup","Pull-up","bw"],["asst_pullup","Assisted pull-up"],["sa_pulldown","Single-arm pulldown","per"]]},
+  row:{name:"Back (row)",items:[["cable_row","Seated cable row"],["db_row","DB row","per"],["cs_row","Chest-supported row"],["m_row","Machine row"],["bb_row","Barbell row"],["tbar","T-bar row"]]},
+  biceps:{name:"Biceps",items:[["db_curl","DB curl","per"],["hammer","Hammer curl","per"],["bb_curl","Barbell curl"],["cable_curl","Cable curl"],["preacher","Preacher curl"],["inc_curl","Incline DB curl","per"]]},
+  rear:{name:"Rear delts",items:[["face_pull","Face pull"],["rear_delt","Rear delt fly","per"],["rev_pec","Reverse pec deck"]]},
+  squat:{name:"Squat",items:[["squat","Squat","low"],["hack","Hack squat","low"],["goblet","Goblet squat","low"],["smith_sq","Smith machine squat","low"],["bss","Bulgarian split squat","low per"]]},
+  hinge:{name:"Hamstrings and glutes (hinge)",items:[["rdl","Romanian deadlift","low"],["db_rdl","DB Romanian deadlift","low per"],["hip_thrust","Hip thrust","low"],["back_ext","Back extension","low"]]},
+  quads:{name:"Quads",items:[["leg_press","Leg press","low"],["leg_ext","Leg extension","low"],["lunge","Walking lunge","low per"]]},
+  hams:{name:"Hamstrings (curl)",items:[["leg_curl","Leg curl","low"],["seated_curl","Seated leg curl","low"],["lying_curl","Lying leg curl","low"]]},
+  calves:{name:"Calves",items:[["calf","Calf raise","low"],["seated_calf","Seated calf raise","low"],["lp_calf","Leg press calf raise","low"]]},
+  abs:{name:"Abs",items:[["cable_crunch","Cable crunch"],["knee_raise","Hanging knee raise","bw"],["decline_situp","Decline sit-up"],["ab_wheel","Ab wheel rollout","bw"]]}
+};
+const LIBFLAT=[],GROUP_BY_ID={inc_press_f:"incline",sh_press_f:"shoulder",lat_raise_f:"lateral",tri_ext:"triceps",pulldown_f:"vpull",bi_curl:"biceps"};
+Object.keys(LIB).forEach(g=>LIB[g].items.forEach(it=>{
+  const e={id:it[0],n:it[1],g:g};(it[2]||"").split(" ").forEach(f=>{if(f)e[f]=1;});LIBFLAT.push(e);GROUP_BY_ID[it[0]]=g;
+}));
 
 /* ---------- helpers ---------- */
 const $=id=>document.getElementById(id);
@@ -396,7 +438,29 @@ const prog=wd=>S.program[wd]||null;
 function allExercises(){
   const out=[];Object.keys(S.program).sort().forEach(k=>S.program[k].ex.forEach(e=>out.push(Object.assign({wd:+k},e))));return out;
 }
-function findEx(id){return allExercises().find(e=>e.id===id)||{id:id,n:id,s:3,lo:8,hi:10,wd:1};}
+function swapLookup(id){
+  const keys=[cur].concat(Object.keys(days));
+  for(const k of keys){const sw=days[k]&&days[k].swaps;if(sw)for(const b in sw)if(sw[b].id===id)return Object.assign({wd:wdOf(k)},sw[b]);}
+  return null;
+}
+function findEx(id){
+  return allExercises().find(e=>e.id===id)||swapLookup(id)||
+    Object.assign({s:3,lo:8,hi:12,wd:1},LIBFLAT.find(e=>e.id===id)||{id:id,n:id});
+}
+const groupOf=ex=>ex&&(ex.g||GROUP_BY_ID[ex.id]||(ex.orig&&GROUP_BY_ID[ex.orig.id]))||null;
+/* The lifts for a day: the program's lifts, with any "just today" swaps applied. */
+function dayLifts(d){
+  const p=prog(wdOf(d));if(!p)return [];
+  const sw=(days[d]&&days[d].swaps)||{};
+  return p.ex.map(e=>sw[e.id]?Object.assign({},sw[e.id],{swappedFrom:e}):e);
+}
+/* Every lift that is in the program or has logged sets, for the progress charts and records. */
+function histLifts(){
+  const out=allExercises(),seen={};out.forEach(e=>{seen[e.id]=1;});
+  sortedDates().forEach(x=>{const ex=days[x].train&&days[x].train.ex;if(!ex)return;
+    Object.keys(ex).forEach(id=>{if(seen[id])return;const r=ex[id];if(r&&r.sets&&r.sets.some(s=>s&&s.r!=null)){seen[id]=1;out.push(Object.assign({},findEx(id),{wd:wdOf(x),old:1}));}});});
+  return out;
+}
 
 /* ---------- state + on-device saving ---------- */
 let days={};
@@ -585,13 +649,13 @@ const weekNo=d=>Math.floor(diff(START,d)/7)+1;
 const totals=day=>{let k=0,p=0;(day.meals||[]).forEach(m=>{k+=+m.k||0;p+=+m.p||0;});return {k:k,p:p};};
 function dayDone(day,d){return prog(wdOf(d))?!!(day.train&&day.train.finished):!!(day.act&&day.act.done);}
 function sessionCounts(d){
-  const p=prog(wdOf(d)),day=getDay(d);let logged=0,planned=0,exd=0;
-  if(p)p.ex.forEach(ex=>{planned+=tSets(ex,d);const r=day.train.ex[ex.id];if(r&&r.sets)logged+=r.sets.filter(s=>s.r!=null).length;if(exDone(r))exd++;});
-  return {logged:logged,planned:planned,exd:exd,total:p?p.ex.length:0};
+  const lifts=dayLifts(d),day=getDay(d);let logged=0,planned=0,exd=0;
+  lifts.forEach(ex=>{planned+=tSets(ex,d);const r=day.train.ex[ex.id];if(r&&r.sets)logged+=r.sets.filter(s=>s.r!=null).length;if(exDone(r))exd++;});
+  return {logged:logged,planned:planned,exd:exd,total:lifts.length};
 }
 function updateProgress(){
-  const bar=$("sessbar"),p=prog(wdOf(cur));
-  if(tab!=="train"||!p||!p.ex.length){bar.hidden=true;return;}
+  const bar=$("sessbar");
+  if(tab!=="train"||!dayLifts(cur).length){bar.hidden=true;return;}
   const c=sessionCounts(cur);bar.hidden=false;
   $("sessfill").style.width=Math.min(100,c.planned?100*c.logged/c.planned:0)+"%";
   $("sessfill").className="fill"+(c.exd===c.total?" ok":"");
@@ -625,7 +689,10 @@ function exHTML(ex,day,d,idx,total){
     return '<section class="card ex done" data-ex="'+ex.id+'"><button class="exsum" data-act="openex" aria-label="'+esc(ex.n)+', done. Tap to edit"><span class="tick" aria-hidden="true">&#10003;</span>'+
       '<span class="exsumt"><b>'+esc(ex.n)+'</b><span>'+rec.sets.map(setTxt).join(", ")+(ex.per?" each":"")+'</span></span>'+(prs?'<span class="badge">PR</span>':"")+'<span class="chev" aria-hidden="true">&#8250;</span></button></section>';
   }
-  let o='<section class="card ex'+(done?" done":"")+'" data-ex="'+ex.id+'"><div class="exhead"><div><span class="exn">'+(idx+1)+' of '+total+'</span><h3>'+esc(ex.n)+'</h3></div><span class="target">'+target+' &times; '+reps+'</span></div>';
+  const inProg=idx!=null;
+  let o='<section class="card ex'+(done?" done":"")+'" data-ex="'+ex.id+'"><div class="exhead"><div><span class="exn">'+(inProg?(idx+1)+' of '+total:"Also logged")+'</span><h3>'+esc(ex.n)+'</h3></div>'+
+    '<div class="exright"><span class="target">'+target+' &times; '+reps+'</span>'+(inProg?'<button class="swapbtn" data-act="sw-open" aria-label="Swap '+esc(ex.n)+'">&#8644; Swap</button>':"")+'</div></div>';
+  if(ex.swappedFrom)o+='<p class="swnote">Swapped in for today, instead of '+esc(ex.swappedFrom.n)+'. <button class="linkbtn" data-act="sw-undo" data-base="'+ex.swappedFrom.id+'">Undo</button></p>';
   if(ex.note)o+='<p class="sub">'+esc(ex.note)+'</p>';
   if(info)o+='<div class="lastrow"><p class="last">Last ('+fmt(info.date)+'): '+info.done.map(setTxt).join(", ")+(ex.per?" each":"")+'</p><button class="btn sm" data-act="samelast">Same as last</button></div>';
   const hint=hintFor(ex,info);if(hint)o+='<p class="hint">'+esc(hint)+'</p>';
@@ -667,8 +734,12 @@ function trainHTML(){
   let o=nagHTML();
   if(wd===0)o+='<button class="banner link" data-act="gorev"><span>Sunday: your weekly review is ready</span><span aria-hidden="true">&#8250;</span></button>';
   o+=bannerHTML(d);
-  if(p){p.ex.forEach((ex,i)=>{o+=exHTML(ex,day,d,i,p.ex.length);});o+=finishHTML(day,d);}
-  else o+=activityHTML(day,wd);
+  const lifts=dayLifts(d);
+  if(p){lifts.forEach((ex,i)=>{o+=exHTML(ex,day,d,i,lifts.length);});}
+  /* Lifts logged on this day that are no longer in its plan (swapped or removed) stay visible. */
+  const shown={};lifts.forEach(e=>{shown[e.id]=1;});
+  Object.keys(day.train.ex).forEach(id=>{const r=day.train.ex[id];if(!shown[id]&&r&&r.sets&&r.sets.some(s=>s&&s.r!=null))o+=exHTML(findEx(id),day,d,null,0);});
+  if(p)o+=finishHTML(day,d);else o+=activityHTML(day,wd);
   return o+coreHTML(day);
 }
 function coreHTML(day){
@@ -835,7 +906,7 @@ function bestSet(id){
   return best;
 }
 function prListHTML(){
-  const rows=allExercises().map(e=>({e:e,b:bestSet(e.id)})).filter(x=>x.b);
+  const rows=histLifts().map(e=>({e:e,b:bestSet(e.id)})).filter(x=>x.b);
   if(!rows.length)return '<p class="empty">Your best lifts show up here once you log them.</p>';
   return '<div class="prs">'+rows.map(x=>'<div class="prrow"><span>'+esc(x.e.n)+' <span class="sub">'+WD[x.e.wd].slice(0,3)+' &middot; '+fmt(x.b.d)+'</span></span><b>'+x.b.w+' &times; '+x.b.r+(x.e.per?" ea":"")+'</b></div>').join("")+'</div>';
 }
@@ -851,7 +922,7 @@ function summaryText(){
     out.push(d+" "+WD[wd].slice(0,3)+": "+parts.join("; "));
     const p=prog(wd);
     if(p&&x.train){
-      p.ex.forEach(ex=>{const r=x.train.ex[ex.id];
+      dayLifts(d).forEach(ex=>{const r=x.train.ex[ex.id];
         if(r&&r.sets&&r.sets.some(s=>s.r!=null))out.push("  "+ex.n+": "+r.sets.filter(s=>s.r!=null).map(s=>setTxt(s)+(s.f?"("+s.f+")":"")).join(", ")+(r.note?" - "+r.note:""));});
       prsOn(d).forEach(pr=>out.push("  PR: "+pr.n+" "+pr.s.w+"x"+pr.s.r));
       if(x.train.feel)out.push("  Session felt: "+x.train.feel+(x.train.finished?" (finished)":" (not finished)"));
@@ -888,7 +959,7 @@ function progHTML(){
     '<div class="tile"><b>'+(cChange!=null?sgn(cChange)+" in":"&ndash;")+'</b><span>Waist change since day one</span></div></div>';
   o+='<section class="card"><h3>Body weight</h3><p class="sub" style="margin-bottom:6px">Dots are daily weigh-ins. The line is the 7-day average.</p>'+lineSVG(ws.raw,{avg:ws.avg,label:"Body weight over time"})+'</section>';
   o+='<section class="card"><h3>Waist</h3><p class="sub" style="margin-bottom:6px">Measured Mondays at the navel. Goal is '+S.waist+' inches.</p>'+lineSVG(waist,{goal:S.waist,label:"Waist over time"})+'</section>';
-  const opts=allExercises().map(e=>'<option value="'+e.id+'"'+(e.id===liftSel?" selected":"")+'>'+esc(e.n)+' ('+WD[e.wd].slice(0,3)+')</option>').join("");
+  const opts=histLifts().map(e=>'<option value="'+e.id+'"'+(e.id===liftSel?" selected":"")+'>'+esc(e.n)+' ('+WD[e.wd].slice(0,3)+(e.old?", past":"")+')</option>').join("");
   const ls=liftSeries(liftSel),ex=findEx(liftSel);
   o+='<section class="card"><h3>Lift progress</h3><label class="lbl" for="lift" style="margin-top:8px">Exercise</label><select class="in" id="lift" data-f="lift">'+opts+'</select><p class="sub" style="margin:8px 0 6px">Heaviest set each session.</p>'+lineSVG(ls,{label:"Heaviest set over time"});
   if(ls.length)o+='<div class="hist">'+ls.slice(-5).reverse().map(x=>'<div>'+fmt(x.d)+': '+x.sets.map(setTxt).join(", ")+(ex.per?" each":"")+'</div>').join("")+'</div>';
@@ -924,6 +995,7 @@ function settingsHTML(){
         '<label class="lbl" style="margin-top:6px">Day name</label><input class="in" data-pd="name" data-wd="'+k+'" value="'+esc(p.name)+'">'+
         p.ex.map((e,i)=>{const a=' data-wd="'+k+'" data-i="'+i+'"';
           return '<div class="exed"><div class="exedtop"><input class="in" data-pe="n"'+a+' value="'+esc(e.n)+'" aria-label="Lift name">'+
+            '<button class="icon" data-act="sw-open-set"'+a+' aria-label="Swap '+esc(e.n)+'">&#8644;</button>'+
             '<button class="icon" data-act="ex-up"'+a+' aria-label="Move '+esc(e.n)+' up"'+(i===0?" disabled":"")+'>&#8593;</button><button class="icon" data-act="ex-down"'+a+' aria-label="Move '+esc(e.n)+' down"'+(i===p.ex.length-1?" disabled":"")+'>&#8595;</button><button class="icon" data-act="ex-del"'+a+' aria-label="Remove '+esc(e.n)+'">&#10005;</button></div>'+
             '<div class="exednums"><label>Sets<input class="in" inputmode="numeric" data-pe="s"'+a+' value="'+e.s+'"></label><label>Reps from<input class="in" inputmode="numeric" data-pe="lo"'+a+' value="'+e.lo+'"></label><label>Reps to<input class="in" inputmode="numeric" data-pe="hi"'+a+' value="'+e.hi+'"></label></div>'+
             '<input class="note" data-pe="note"'+a+' placeholder="Tip (optional)" aria-label="'+esc(e.n)+' tip" value="'+esc(e.note||"")+'">'+
@@ -954,6 +1026,71 @@ function handleSetting(el){
   return false;
 }
 
+/* ---------- swap a lift ---------- */
+let sw=null; /* {mode:"train"|"set", d, wd, idx, base, curId, sel, custom} */
+function openSwap(ctx){sw=Object.assign({sel:null,custom:""},ctx);renderSheet();}
+function closeSwap(){sw=null;renderSheet();}
+function swapChoices(){
+  const base=sw.base,g=groupOf(base),taken={};
+  const lifts=sw.mode==="train"?dayLifts(sw.d):S.program[sw.wd].ex;
+  lifts.forEach(e=>{taken[e.id]=1;taken[e.n.toLowerCase()]=1;});
+  const top=[];
+  /* Ways back to what was there before. */
+  if(sw.mode==="train"&&sw.curId!==base.id)top.push({id:base.id,n:base.n,tag:"Planned lift",per:base.per,low:base.low,bw:base.bw});
+  if(base.orig&&base.orig.id!==sw.curId&&!top.some(t=>t.id===base.orig.id))top.push(Object.assign({tag:"Original lift"},base.orig));
+  const groups=(g?[g]:Object.keys(LIB)).map(k=>({k:k,name:LIB[k].name,items:LIB[k].items.map(it=>LIBFLAT.find(e=>e.id===it[0])).filter(e=>!taken[e.id]&&!taken[e.n.toLowerCase()]&&!top.some(t=>t.id===e.id))}));
+  return {top:top,groups:groups,g:g};
+}
+function choiceById(id){
+  const c=swapChoices();
+  return c.top.find(t=>t.id===id)||LIBFLAT.find(e=>e.id===id)||null;
+}
+function flagsTxt(e){const t=[];if(e.per)t.push("per arm");if(e.bw)t.push("bodyweight");if(e.low)t.push("10 lb jumps");return t.join(" · ");}
+function renderSheet(){
+  const el=$("sheet");
+  if(!sw){el.hidden=true;el.innerHTML="";document.body.classList.remove("sheet-open");return;}
+  const c=swapChoices(),cur_=sw.mode==="train"?(dayLifts(sw.d)[sw.idx]||sw.base):sw.base;
+  const opt=e=>'<button class="swopt" data-act="sw-pick" data-id="'+e.id+'" aria-pressed="'+(sw.sel===e.id)+'"><span>'+esc(e.n)+'</span><small>'+esc(e.tag||flagsTxt(e))+'</small></button>';
+  let o='<button class="shade" data-act="sw-close" aria-label="Close"></button><div class="sheetbox" role="dialog" aria-modal="true" aria-labelledby="swt">'+
+    '<h3 id="swt">Swap '+esc(cur_.n)+'</h3><p class="sub">'+(c.g?"Lifts that hit the same muscles. ":"")+'Sets and reps stay '+sw.base.s+' &times; '+(sw.base.lo===sw.base.hi?sw.base.hi:sw.base.lo+"-"+sw.base.hi)+'. Each lift keeps its own history.</p>';
+  if(c.top.length)o+='<div class="swlist">'+c.top.map(opt).join("")+'</div>';
+  c.groups.forEach(gr=>{if(!gr.items.length)return;o+=(c.g&&!c.top.length?"":'<p class="swg">'+esc(gr.name)+'</p>')+'<div class="swlist">'+gr.items.map(opt).join("")+'</div>';});
+  o+='<p class="swg">Something else</p><input class="in" id="swc" placeholder="Type your own lift" aria-label="Type your own lift" value="'+esc(sw.custom)+'">';
+  const ready=!!sw.sel;
+  o+='<div class="sheetbtns">'+(sw.mode==="train"
+    ?'<button class="btn" data-act="sw-today"'+(ready?"":" disabled")+'>Just today</button><button class="btn solid" data-act="sw-always"'+(ready?"":" disabled")+'>From now on</button>'
+    :'<button class="btn" data-act="sw-close">Cancel</button><button class="btn solid" data-act="sw-always"'+(ready?"":" disabled")+'>Swap</button>')+'</div></div>';
+  el.innerHTML=o;el.hidden=false;document.body.classList.add("sheet-open");
+}
+function applySwap(scope){
+  if(!sw||!sw.sel)return;
+  const base=sw.base;
+  const alt=sw.sel==="__custom"?{id:"x"+Date.now().toString(36),n:sw.custom.trim()}:choiceById(sw.sel);
+  if(!alt||!alt.n)return;
+  if(sw.mode==="train"){
+    const r=getDay(sw.d).train.ex[sw.curId];
+    if(r&&r.sets&&r.sets.some(s=>s&&s.r!=null)&&!confirm("You've logged sets for "+findEx(sw.curId).n+" today. They stay saved and still show on this day. Swap anyway?"))return;
+  }
+  /* The new lift takes the slot's sets and reps, and its own flags. */
+  const nx={id:alt.id,n:alt.n,s:base.s,lo:base.lo,hi:base.hi};
+  if(base.w1)nx.w1=base.w1;
+  ["per","low","bw"].forEach(f=>{if(alt[f])nx[f]=1;});
+  if(alt.note)nx.note=alt.note;
+  const g=groupOf(base)||alt.g;if(g)nx.g=g;
+  if(scope==="today"){
+    edit(sw.d,day=>{day.swaps=day.swaps||{};if(alt.id===base.id)delete day.swaps[base.id];else day.swaps[base.id]=nx;});
+    toast(alt.id===base.id?"Back to "+base.n:"Swapped to "+alt.n+" for today");
+  }else{
+    const orig=base.orig||{id:base.id,n:base.n,per:base.per,low:base.low,bw:base.bw,note:base.note};
+    if(orig.id!==nx.id)nx.orig=orig;else{["per","low","bw","note"].forEach(f=>{if(orig[f])nx[f]=orig[f];});}
+    S.program[sw.wd].ex[sw.idx]=nx;saveSettings();
+    if(sw.mode==="train"){const day=days[sw.d];if(day&&day.swaps&&day.swaps[base.id])edit(sw.d,dd=>{delete dd.swaps[base.id];});}
+    toast(alt.n+" is now in your "+WD[sw.wd]+" plan");
+  }
+  sw=null;renderSheet();render();
+}
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&sw)closeSwap();});
+
 /* ---------- rendering ---------- */
 function renderHead(){
   const wd=wdOf(cur),n=weekNo(cur),p=prog(wd)||ACT[wd]||{name:""};
@@ -982,6 +1119,16 @@ document.body.addEventListener("click",e=>{
   if(a==="prev"){goDay(addDays(cur,-1));return;}
   if(a==="next"){goDay(addDays(cur,1));return;}
   if(a==="today"){goDay(todayStr());return;}
+  if(a==="sw-open"&&ex){
+    const lifts=dayLifts(d),idx=lifts.findIndex(e=>e.id===ex.id),p=prog(wdOf(d));if(idx<0||!p)return;
+    openSwap({mode:"train",d:d,wd:String(wdOf(d)),idx:idx,base:p.ex[idx],curId:ex.id});return;
+  }
+  if(a==="sw-open-set"){const wd=b.dataset.wd,base=S.program[wd]&&S.program[wd].ex[i];if(!base)return;openDay=wd;openSwap({mode:"set",wd:wd,idx:i,base:base,curId:base.id});return;}
+  if(a==="sw-pick"&&sw){sw.sel=b.dataset.id;sw.custom="";renderSheet();return;}
+  if(a==="sw-close"){closeSwap();return;}
+  if(a==="sw-today"){applySwap("today");return;}
+  if(a==="sw-always"){applySwap("always");return;}
+  if(a==="sw-undo"){const id=b.dataset.base;edit(d,day=>{if(day.swaps)delete day.swaps[id];});render();toast("Back to "+findEx(id).n);return;}
   if(a==="settings"){if(tab==="set")tab=prevTab||"train";else{prevTab=tab;tab="set";}render();window.scrollTo(0,0);return;}
   if(a==="feel"&&ex){
     const before=exDone(getDay(d).train.ex[ex.id]);let marked=null;
@@ -1055,6 +1202,12 @@ document.body.addEventListener("click",e=>{
 });
 document.body.addEventListener("input",e=>{
   const el=e.target;if(!el.dataset)return;
+  if(el.id==="swc"&&sw){
+    sw.custom=el.value;sw.sel=el.value.trim()?"__custom":null;
+    document.querySelectorAll("#sheet .swopt").forEach(o=>o.setAttribute("aria-pressed","false"));
+    document.querySelectorAll('#sheet [data-act="sw-today"],#sheet [data-act="sw-always"]').forEach(btn=>{btn.disabled=!sw.sel;});
+    return;
+  }
   if(el.type!=="checkbox"&&el.tagName!=="SELECT"&&handleSetting(el))return;
   const f=el.dataset.f;if(!f)return;
   const d=cur,ex=exOf(el);
