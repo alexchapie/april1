@@ -191,6 +191,8 @@ select.in{padding:0 8px}
 .pic span{position:absolute;inset:0;display:grid;place-items:center;font:700 34px/1 var(--font-d);color:var(--muted)}
 .pic em{position:absolute;left:0;right:0;bottom:0;padding:4px;font-style:normal;font-size:13px;font-weight:600;background:rgba(0,0,0,.6);color:#fff}
 .pic input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.picw{position:relative}
+.picdel{position:absolute;top:6px;right:6px;width:36px;height:36px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;font-size:16px;padding:0;z-index:2}
 .cmp{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
 .cmp figure{margin:0;position:relative;aspect-ratio:3/4;border-radius:10px;overflow:hidden;background:var(--surface2);display:grid;place-items:center;color:var(--muted);font-size:13px}
 .cmp img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -943,7 +945,8 @@ function picsHTML(day,d){
   return '<section class="card"><h3>Progress photos</h3><p class="sub" style="margin-top:4px">Tap a slot to take or pick a photo for '+fmt(d)+'. Same lighting and distance each time. Photos stay on this device.</p>'+
     '<button class="btn solid" data-act="cam-open" style="width:100%;margin-top:10px">Hands-free: timer takes all 3</button>'+
     '<div class="pics">'+ANGLES.map(a=>{const id=pics[a[0]],img=id?imgTag(id,a[1]+" photo, "+fmt(d)):"";
-      return '<label class="pic">'+(img||'<span>'+(id?"…":"+")+'</span>')+'<em>'+a[1]+'</em><input type="file" accept="image/*" data-f="pic" data-angle="'+a[0]+'" aria-label="'+a[1]+' photo"></label>';}).join("")+
+      return '<div class="picw"><label class="pic">'+(img||'<span>'+(id?"…":"+")+'</span>')+'<em>'+a[1]+'</em><input type="file" accept="image/*" data-f="pic" data-angle="'+a[0]+'" aria-label="'+a[1]+' photo"></label>'+
+        (id?'<button class="picdel" data-act="pic-del" data-angle="'+a[0]+'" aria-label="Delete '+a[1]+' photo">&#10005;</button>':'')+'</div>';}).join("")+
     '</div><p class="sub" id="picStatus" style="margin-top:8px">'+esc(picMsg)+'</p></section>';
 }
 function fuelHTML(){
@@ -1281,6 +1284,13 @@ document.body.addEventListener("click",e=>{
   const b=e.target.closest("[data-act]");if(!b||b.disabled)return;
   const a=b.dataset.act,d=cur,ex=exOf(b),i=+b.dataset.i;
   if(a==="cam-open"){openCam();return;}
+  if(a==="pic-del"){
+    const ang=b.dataset.angle,id=(getDay(d).pics||{})[ang],nm=(ANGLES.find(x=>x[0]===ang)||[ang,ang])[1];if(!id)return;
+    if(!confirm("Delete the "+nm.toLowerCase()+" photo for "+fmt(d)+"? This can't be undone."))return;
+    edit(d,day=>{delete day.pics[ang];if(!Object.keys(day.pics).length){delete day.pics;day.photos=false;}});
+    picDel(id).catch(()=>{});if(urls[id]){URL.revokeObjectURL(urls[id]);delete urls[id];}
+    picMsg=nm+" photo deleted.";render();return;
+  }
   if(a.startsWith("cam-")&&cam){
     if(a==="cam-close"){closeCam();return;}
     if(a==="cam-flip"){cam.face=cam.face==="user"?"environment":"user";S.camFace=cam.face;saveSettings();cam.err="";renderCam();camStream();return;}
