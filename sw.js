@@ -1,5 +1,5 @@
 // Offline support. Bump VERSION whenever you change index.html so phones pick up the new copy.
-const VERSION = "april1-v12";
+const VERSION = "april1-v13";
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
 
 self.addEventListener("install", (e) => {

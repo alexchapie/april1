@@ -266,6 +266,19 @@ textarea.sum{width:100%;height:120px;border:1px solid var(--line);border-radius:
 .exedtop{display:grid;grid-template-columns:1fr 38px 38px 38px 38px;gap:4px}
 /* swap */
 .exright{display:flex;flex-direction:column;align-items:flex-end;gap:2px}
+.mus{display:flex;align-items:center;gap:12px;width:100%;margin:8px 0 2px;padding:6px 8px;border:0;border-radius:12px;background:var(--bg);text-align:left;color:var(--ink)}
+.mus .body{width:100px;height:105px;flex:none}
+.mus.big{flex-direction:column;align-items:stretch}
+.mus.big .body{width:100%;max-width:340px;height:auto;margin:0 auto}
+.mus span{font-size:14px;line-height:1.3}
+.mus b{display:block;font-weight:700}
+.mus small{display:block;color:var(--muted);font-size:13px}
+.body .bb{fill:var(--muted);stroke:var(--muted);opacity:.16}
+.body .ml{fill:var(--muted);opacity:.38}
+.body .mh{fill:#e5484d}
+.body .mm{fill:#e5484d;opacity:.42}
+.body text{fill:var(--muted);font:700 11px var(--font-b);letter-spacing:.5px}
+.swm{display:block;font-style:normal;font-weight:500;font-size:12px;opacity:.75}
 .swapbtn{border:0;background:none;color:var(--accent);font-weight:600;font-size:14px;padding:4px 0;min-height:32px}
 .swnote{font-size:13px;color:var(--muted)}
 .linkbtn{border:0;background:none;color:var(--accent);font-weight:600;padding:0 2px;text-decoration:underline;font-size:13px}
@@ -436,6 +449,50 @@ Object.keys(LIB).forEach(g=>LIB[g].items.forEach(it=>{
   const e={id:it[0],n:it[1],g:g};(it[2]||"").split(" ").forEach(f=>{if(f)e[f]=1;});LIBFLAT.push(e);GROUP_BY_ID[it[0]]=g;
 }));
 
+/* ---------- muscle map: a simple front and back body, muscles each lift works in red ---------- */
+const MUS_NAME={chest:"Chest",fdelt:"Front delts",sdelt:"Side delts",rdelt:"Rear delts",triceps:"Triceps",biceps:"Biceps",forearm:"Forearms",lats:"Lats",upperback:"Upper back",trap:"Traps",lowerback:"Lower back",abs:"Abs",obliques:"Obliques",quads:"Quads",hamstrings:"Hamstrings",glutes:"Glutes",adductor:"Inner thighs",abductor:"Outer hips",calves:"Calves"};
+/* [main muscles, helpers] for each swap group, then lifts that differ from their group. */
+const GROUP_MUS={chest:[["chest"],["fdelt","triceps"]],incline:[["chest","fdelt"],["triceps"]],shoulder:[["fdelt","sdelt"],["triceps","trap"]],fly:[["chest"],["fdelt"]],
+  lateral:[["sdelt"],["trap"]],triceps:[["triceps"],[]],vpull:[["lats"],["biceps","upperback","rdelt"]],row:[["upperback","lats"],["rdelt","biceps","trap"]],
+  biceps:[["biceps"],["forearm"]],rear:[["rdelt"],["upperback","trap"]],squat:[["quads","glutes"],["adductor","lowerback"]],hinge:[["hamstrings","glutes"],["lowerback","forearm"]],
+  quads:[["quads"],["glutes"]],hams:[["hamstrings"],["calves"]],hips:[["glutes"],["hamstrings"]],calves:[["calves"],[]],abs:[["abs"],["obliques"]]};
+const LIFT_MUS={dips:[["triceps","chest"],["fdelt"]],cg_bench:[["triceps","chest"],["fdelt"]],straight_pd:[["lats"],["triceps"]],hammer:[["biceps","forearm"],[]],
+  bb_row:[["upperback","lats"],["rdelt","biceps","lowerback"]],tbar:[["upperback","lats"],["rdelt","biceps","lowerback"]],bss:[["quads","glutes"],["hamstrings","adductor"]],
+  lunge:[["quads","glutes"],["hamstrings","adductor"]],leg_press:[["quads","glutes"],["adductor"]],leg_ext:[["quads"],[]],hip_thrust:[["glutes"],["hamstrings"]],
+  back_ext:[["lowerback","glutes"],["hamstrings"]],adductor:[["adductor"],[]],abductor:[["abductor"],["glutes"]],arnold:[["fdelt","sdelt"],["triceps"]],
+  face_pull:[["rdelt","upperback"],["trap"]],core:[["abs","obliques"],["lowerback"]]};
+function liftMus(id){return LIFT_MUS[id]||GROUP_MUS[GROUP_BY_ID[id]]||null;}
+/* Shapes for one half of each figure (x < 50); the other half is mirrored. */
+const BODY_BASE='<ellipse cx="50" cy="16" rx="9.5" ry="11.5"/><rect x="45" y="25" width="10" height="10" rx="3"/><path d="M30 38 Q50 30 70 38 L66 72 Q64 90 68 103 L32 103 Q36 90 34 72 Z"/>'+
+  '<g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M28 41 L23 70 L18 95" stroke-width="11"/><path d="M72 41 L77 70 L82 95" stroke-width="11"/>'+
+  '<path d="M41 104 L40 150 L40 190" stroke-width="15"/><path d="M59 104 L60 150 L60 190" stroke-width="15"/></g>';
+const FIG_FRONT=[["trap",'<path d="M46 30 L37 37 L46 38 Z"/>'],["sdelt",'<ellipse cx="26" cy="45" rx="4.5" ry="8" transform="rotate(12 26 45)"/>'],
+  ["fdelt",'<ellipse cx="31.5" cy="43" rx="4.5" ry="6.5" transform="rotate(-20 31.5 43)"/>'],["chest",'<path d="M49 38 L49 55 Q41 60 34.5 54 Q32.5 46 36.5 40 Q42 37 49 38 Z"/>'],
+  ["biceps",'<ellipse cx="24" cy="61" rx="4.5" ry="9.5" transform="rotate(10 24 61)"/>'],["forearm",'<ellipse cx="20.5" cy="82" rx="4" ry="11" transform="rotate(12 20.5 82)"/>'],
+  ["abs",'<rect x="43" y="59" width="6" height="8" rx="2"/><rect x="43" y="68.5" width="6" height="8" rx="2"/><rect x="43" y="78" width="6" height="8" rx="2"/><rect x="43.5" y="87.5" width="5.5" height="10" rx="2"/>'],
+  ["obliques",'<path d="M41 59 L36.5 58 Q34.5 74 37 90 L41 95 Z"/>'],["abductor",'<ellipse cx="34.5" cy="106" rx="3.5" ry="7"/>'],
+  ["quads",'<ellipse cx="40.5" cy="127" rx="6.3" ry="19" transform="rotate(-2 40.5 127)"/>'],["adductor",'<ellipse cx="47.2" cy="117" rx="2.5" ry="11"/>'],
+  ["calves",'<ellipse cx="39.5" cy="169" rx="4.5" ry="13"/>']];
+const FIG_BACK=[["trap",'<path d="M50 27 L50 62 L45 51 L35 38 Q44 35 50 27 Z"/>'],["sdelt",'<ellipse cx="26" cy="45" rx="4.5" ry="8" transform="rotate(12 26 45)"/>'],
+  ["rdelt",'<ellipse cx="31.5" cy="43" rx="4.5" ry="6.5" transform="rotate(20 31.5 43)"/>'],["upperback",'<path d="M43.5 44 L36.5 47 Q37 55 42 59 L45.5 53 Z"/>'],
+  ["triceps",'<ellipse cx="24" cy="61" rx="4.5" ry="9.5" transform="rotate(10 24 61)"/>'],["forearm",'<ellipse cx="20.5" cy="82" rx="4" ry="11" transform="rotate(12 20.5 82)"/>'],
+  ["lats",'<path d="M35.5 51 Q33.5 64 38 78 L46 89 L47.5 73 L43 62 Q39 58 35.5 51 Z"/>'],["lowerback",'<ellipse cx="46.6" cy="90" rx="2.6" ry="9"/>'],
+  ["abductor",'<ellipse cx="35.5" cy="101" rx="3.8" ry="5"/>'],["glutes",'<ellipse cx="42.5" cy="110" rx="7.3" ry="8.8"/>'],
+  ["hamstrings",'<ellipse cx="41" cy="135" rx="6.3" ry="15"/>'],["adductor",'<ellipse cx="47.6" cy="127" rx="2.3" ry="8"/>'],["calves",'<ellipse cx="40" cy="167" rx="5.5" ry="12"/>']];
+function bodySVG(m){
+  const fill=k=>m[0].indexOf(k)>=0?"mh":m[1].indexOf(k)>=0?"mm":"ml";
+  const half=list=>list.map(x=>'<g class="'+fill(x[0])+'">'+x[1]+'</g>').join("");
+  const fig=(list,dx,label)=>'<g transform="translate('+dx+' 0)"><g class="bb">'+BODY_BASE+'</g>'+half(list)+'<g transform="matrix(-1 0 0 1 100 0)">'+half(list)+'</g>'+
+    '<text x="50" y="206" text-anchor="middle">'+label+'</text></g>';
+  return '<svg class="body" viewBox="0 0 200 210" aria-hidden="true">'+fig(FIG_FRONT,0,"FRONT")+fig(FIG_BACK,100,"BACK")+'</svg>';
+}
+function musHTML(id){
+  const m=liftMus(id);if(!m)return "";
+  const names=a=>a.map(k=>MUS_NAME[k]).join(", ");
+  return '<button class="mus'+(musBig?" big":"")+'" data-act="mus-zoom" aria-label="Muscles: '+names(m[0])+(m[1].length?". Also: "+names(m[1]):"")+'. Tap to '+(musBig?"shrink":"enlarge")+'">'+bodySVG(m)+
+    '<span><b>'+names(m[0])+'</b>'+(m[1].length?'<small>Also: '+names(m[1])+'</small>':'')+'</span></button>';
+}
+
 /* ---------- helpers ---------- */
 const $=id=>document.getElementById(id);
 const pad=n=>String(n).padStart(2,"0");
@@ -529,7 +586,7 @@ function histLifts(){
 /* ---------- state + on-device saving ---------- */
 let days={};
 try{days=JSON.parse(localStorage.getItem(LS)||"{}")||{};}catch(e){days={};}
-let cur=todayStr(), lastToday=cur, tab="train", prevTab="train", liftSel="db_bench", cmpA="", cmpB="", picMsg="", backupMsg="";
+let musBig=false, cur=todayStr(), lastToday=cur, tab="train", prevTab="train", liftSel="db_bench", cmpA="", cmpB="", picMsg="", backupMsg="";
 let pendingRender=false, openEx={}, calMonth="", nagHidden=false, openDay="", toastT=null;
 function setStatus(kind){
   const el=$("status");
@@ -935,6 +992,7 @@ function exHTML(ex,day,d,idx,total){
   const inProg=idx!=null;
   let o='<section class="card ex'+(done?" done":"")+'" data-ex="'+ex.id+'"><div class="exhead"><div><span class="exn">'+(inProg?(idx+1)+' of '+total:"Also logged")+'</span><h3>'+esc(ex.n)+'</h3></div>'+
     '<div class="exright"><span class="target">'+target+' &times; '+reps+'</span>'+(inProg?'<button class="swapbtn" data-act="sw-open" aria-label="Swap '+esc(ex.n)+'">&#8644; Swap</button>':"")+'</div></div>';
+  o+=musHTML(ex.id);
   if(ex.swappedFrom)o+='<p class="swnote">Swapped in for today, instead of '+esc(ex.swappedFrom.n)+'. <button class="linkbtn" data-act="sw-undo" data-base="'+ex.swappedFrom.id+'">Undo</button></p>';
   if(ex.alt||ex.altOf)o+='<p class="swnote">Alternates weekly. Next week: '+esc((ex.alt||ex.altOf).n)+'.</p>';
   if(ex.note)o+='<p class="sub">'+esc(ex.note)+'</p>';
@@ -987,7 +1045,7 @@ function trainHTML(){
   return o+coreHTML(day);
 }
 function coreHTML(day){
-  return '<section class="card ex'+(day.core?" done":"")+'"><div class="exhead"><h3>Daily core</h3><span class="sub">every day</span></div>'+
+  return '<section class="card ex'+(day.core?" done":"")+'"><div class="exhead"><h3>Daily core</h3><span class="sub">every day</span></div>'+(day.core?'':musHTML("core"))+
     '<button class="chk" data-act="core" aria-pressed="'+(!!day.core)+'"><span class="box"></span>Core workout done</button></section>';
 }
 
@@ -1307,7 +1365,7 @@ function renderSheet(){
   const el=$("sheet");
   if(!sw){el.hidden=true;el.innerHTML="";document.body.classList.remove("sheet-open");return;}
   const c=swapChoices(),cur_=sw.mode==="train"?(dayLifts(sw.d)[sw.idx]||sw.base):sw.base;
-  const opt=e=>'<button class="swopt" data-act="sw-pick" data-id="'+e.id+'" aria-pressed="'+(sw.sel===e.id)+'"><span>'+esc(e.n)+'</span><small>'+esc(e.tag||flagsTxt(e))+'</small></button>';
+  const opt=e=>{const m=liftMus(e.id);return '<button class="swopt" data-act="sw-pick" data-id="'+e.id+'" aria-pressed="'+(sw.sel===e.id)+'"><span>'+esc(e.n)+(m?'<em class="swm">'+m[0].map(k=>MUS_NAME[k]).join(", ")+'</em>':'')+'</span><small>'+esc(e.tag||flagsTxt(e))+'</small></button>';};
   let o='<button class="shade" data-act="sw-close" aria-label="Close"></button><div class="sheetbox" role="dialog" aria-modal="true" aria-labelledby="swt">'+
     '<h3 id="swt">Swap '+esc(cur_.n)+'</h3><p class="sub">Same-muscle lifts first, then others that fit '+WD[sw.wd]+'. Sets and reps stay '+sw.base.s+' &times; '+(sw.base.lo===sw.base.hi?sw.base.hi:sw.base.lo+"-"+sw.base.hi)+'. Each lift keeps its own history.</p>';
   if(c.top.length)o+='<div class="swlist">'+c.top.map(opt).join("")+'</div>';
@@ -1382,6 +1440,7 @@ document.body.addEventListener("click",e=>{
     const off=()=>{if(!confirm("Turn off the photo lock? Anyone using your phone could open your photos in this app."))return;lockCfg=null;saveLock();picsOpen=false;render();toast("Photo lock off");};
     if(picsLocked())openLock("unlock",off);else off();return;
   }
+  if(a==="mus-zoom"){musBig=!musBig;const y=b.getBoundingClientRect().top;render();const nb=document.querySelector('[data-ex="'+(b.closest("[data-ex]")||{dataset:{}}).dataset.ex+'"] .mus');if(nb)window.scrollBy(0,nb.getBoundingClientRect().top-y);return;}
   if(a==="cam-open"){openCam();return;}
   if(a==="pic-del"){
     const ang=b.dataset.angle,id=(getDay(d).pics||{})[ang],nm=(ANGLES.find(x=>x[0]===ang)||[ang,ang])[1];if(!id)return;
