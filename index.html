@@ -282,6 +282,12 @@ textarea.sum{width:100%;height:120px;border:1px solid var(--line);border-radius:
 .sheetbtns{position:sticky;bottom:calc(-16px - env(safe-area-inset-bottom));background:var(--surface);padding:10px 0 4px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .sheetbtns .btn:disabled{opacity:.4;cursor:default}
 body.sheet-open{overflow:hidden}
+#lock{position:fixed;inset:0;z-index:25;display:flex;flex-direction:column;justify-content:flex-end}
+#lock[hidden]{display:none}
+#lock .shade{position:absolute;inset:0;background:rgba(0,0,0,.5);border:0;padding:0;cursor:default}
+.lkrow{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:8px}
+.lkrow .linkbtn{font-size:14px;min-height:32px}
+body.picshide .pic img,body.picshide .cmp img{visibility:hidden}
 #cam{position:fixed;inset:0;z-index:30;background:#000;color:#fff}
 #cam[hidden]{display:none}
 #camv{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -339,6 +345,7 @@ body.sheet-open{overflow:hidden}
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="sheet" hidden></div>
 <div id="cam" hidden></div>
+<div id="lock" hidden></div>
 
 <nav class="tabs" aria-label="Sections">
   <button data-tab="train">Train</button>
@@ -673,6 +680,83 @@ function renderCam(){
   }
   ui.innerHTML=o;
 }
+/* ---------- photo lock: Face ID (a passkey on this phone) with a PIN backup. Not part of backups. ---------- */
+const LS_LOCK="april1-lock";
+let lockCfg=null;try{lockCfg=JSON.parse(localStorage.getItem(LS_LOCK)||"null");}catch(e){}
+let picsOpen=false,lk=null,bioOK=false,hiddenAt=0;
+try{if(window.PublicKeyCredential&&PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable)PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().then(v=>{bioOK=!!v;if(bioOK)softRender();}).catch(()=>{});}catch(e){}
+const picsLocked=()=>!!lockCfg&&!picsOpen;
+const b64=buf=>btoa(String.fromCharCode.apply(null,new Uint8Array(buf)));
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const rnd=n=>crypto.getRandomValues(new Uint8Array(n));
+function pinHash(pin,salt){return crypto.subtle.digest("SHA-256",new TextEncoder().encode(salt+":"+pin)).then(b64);}
+function saveLock(){try{if(lockCfg)localStorage.setItem(LS_LOCK,JSON.stringify(lockCfg));else localStorage.removeItem(LS_LOCK);}catch(e){toast("Could not save the lock");}}
+function openLock(step,then,cfg){
+  lk={step:step,err:"",then:then||null,newCfg:cfg||null};
+  document.body.classList.add("sheet-open");$("lock").hidden=false;renderLock();
+  if(step==="pin"||(step==="unlock"&&!(lockCfg.cred&&bioOK)))setTimeout(()=>{const i=$("lkpin");if(i)i.focus();},60);
+}
+function closeLock(){lk=null;$("lock").hidden=true;$("lock").innerHTML="";document.body.classList.remove("sheet-open");render();}
+function unlocked(){const t=lk&&lk.then;picsOpen=true;closeLock();if(t)t();}
+function finishLockSetup(){
+  const had=!!lockCfg;lockCfg=lk.newCfg;saveLock();
+  if(!had)picsOpen=false;closeLock();toast(had?"Face ID is on":"Photos locked");
+}
+function renderLock(){
+  if(!lk)return;
+  const err=lk.err?'<p class="camerr" role="alert">'+esc(lk.err)+'</p>':'';
+  const pin=(id,ph)=>'<input class="in" id="'+id+'" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="8" aria-label="'+ph+'" placeholder="'+ph+'">';
+  let o='<button class="shade" data-act="lk-close" aria-label="Close"></button><div class="sheetbox" role="dialog" aria-modal="true" aria-labelledby="lkh">';
+  if(lk.step==="pin"){
+    o+='<h3 id="lkh">Lock your photos</h3><p class="sub">Pick a 4 to 8 digit PIN. It\'s your backup if Face ID doesn\'t work.</p>'+pin("lkpin","New PIN")+pin("lkpin2","Same PIN again")+err+
+      '<div class="sheetbtns"><button class="btn" data-act="lk-close">Cancel</button><button class="btn solid" data-act="lk-setpin">Next</button></div>';
+  }else if(lk.step==="bio"){
+    o+='<h3 id="lkh">Use Face ID too?</h3><p class="sub">Unlock with your face. Your PIN still works as a backup.</p>'+err+
+      '<div class="sheetbtns"><button class="btn" data-act="lk-nobio">'+(lockCfg?"Not now":"PIN only")+'</button><button class="btn solid" data-act="lk-addbio">Turn on Face ID</button></div>';
+  }else{
+    const bio=lockCfg.cred&&bioOK;
+    o+='<h3 id="lkh">Photos are locked</h3>'+(bio?'<button class="btn solid camgo" data-act="lk-bio">Unlock with Face ID</button><p class="sub" style="text-align:center">or enter your PIN</p>':'<p class="sub">Enter your PIN.</p>')+
+      pin("lkpin","PIN")+err+'<div class="sheetbtns"><button class="btn" data-act="lk-close">Cancel</button><button class="btn'+(bio?'':' solid')+'" data-act="lk-pin">Unlock</button></div>';
+  }
+  $("lock").innerHTML=o+'</div>';
+}
+function lockAction(a){
+  if(a==="lk-close"){closeLock();return;}
+  if(a==="lk-setpin"){
+    const p=$("lkpin").value,p2=$("lkpin2").value;
+    if(!/^\d{4,8}$/.test(p)){lk.err="Use 4 to 8 numbers.";renderLock();return;}
+    if(p!==p2){lk.err="The two PINs don't match.";renderLock();return;}
+    const salt=b64(rnd(16));
+    pinHash(p,salt).then(h=>{lk.newCfg={salt:salt,hash:h};if(bioOK){lk.step="bio";lk.err="";renderLock();}else finishLockSetup();})
+      .catch(()=>{lk.err="This browser can't set a PIN here.";renderLock();});
+    return;
+  }
+  if(a==="lk-nobio"){if(lockCfg){closeLock();return;}finishLockSetup();return;}
+  if(a==="lk-addbio"){
+    navigator.credentials.create({publicKey:{challenge:rnd(32),rp:{name:"April 1"},user:{id:rnd(16),name:"April 1 photo lock",displayName:"April 1 photo lock"},
+      pubKeyCredParams:[{type:"public-key",alg:-7},{type:"public-key",alg:-257}],authenticatorSelection:{authenticatorAttachment:"platform",userVerification:"required",residentKey:"discouraged"},attestation:"none",timeout:60000}})
+      .then(c=>{lk.newCfg.cred=b64(c.rawId);finishLockSetup();})
+      .catch(()=>{if(!lk)return;lk.err="Face ID wasn't set up. Try again, or skip it and use your PIN.";renderLock();});
+    return;
+  }
+  if(a==="lk-bio"){
+    navigator.credentials.get({publicKey:{challenge:rnd(32),allowCredentials:[{type:"public-key",id:unb64(lockCfg.cred)}],userVerification:"required",timeout:60000}})
+      .then(unlocked).catch(()=>{if(!lk)return;lk.err="Face ID didn't unlock. Try again or use your PIN.";renderLock();});
+    return;
+  }
+  if(a==="lk-pin"){
+    const v=$("lkpin").value;
+    pinHash(v,lockCfg.salt).then(h=>{if(h===lockCfg.hash)unlocked();else{lk.err="Wrong PIN.";renderLock();const i=$("lkpin");if(i)i.focus();}});
+    return;
+  }
+}
+document.addEventListener("keydown",e=>{if(e.key==="Enter"&&lk&&e.target.id&&e.target.id.indexOf("lkpin")===0){e.preventDefault();lockAction(lk.step==="pin"?"lk-setpin":"lk-pin");}});
+/* Hide photos right away when the app leaves the screen (so the app switcher doesn't show them), lock again after a minute away. */
+document.addEventListener("visibilitychange",()=>{
+  if(!lockCfg)return;
+  if(document.hidden){hiddenAt=Date.now();document.body.classList.add("picshide");}
+  else{if(picsOpen&&Date.now()-hiddenAt>60000){picsOpen=false;render();}document.body.classList.remove("picshide");}
+});
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&cam&&cam.stage==="run"){camClear();cam.stage="setup";cam.err="Stopped because the app went to the background.";renderCam();}});
 
 /* ---------- backup ---------- */
@@ -941,13 +1025,18 @@ function waterHTML(day){
 const ANGLES=[["front","Front"],["side","Side"],["back","Back"]];
 const imgTag=(id,alt)=>{const u=picURL(id);return u?'<img src="'+u+'" alt="'+esc(alt)+'">':"";};
 function picsHTML(day,d){
-  const pics=day.pics||{};
+  const pics=day.pics||{},n=Object.keys(pics).length;
+  if(picsLocked())return '<section class="card"><div class="exhead"><h3>Progress photos</h3><span class="target">&#128274; Locked</span></div>'+
+    '<p class="sub" style="margin-top:4px">'+(n?n+" of 3 taken for "+fmt(d)+".":"None taken for "+fmt(d)+" yet.")+'</p>'+
+    '<button class="btn solid" data-act="pics-unlock" style="width:100%;margin-top:10px">Unlock photos</button></section>';
+  const lockRow=lockCfg?'<div class="lkrow"><button class="linkbtn" data-act="pics-lock">&#128274; Lock now</button>'+(bioOK&&!lockCfg.cred?'<button class="linkbtn" data-act="lock-bio">Add Face ID</button>':'')+'<button class="linkbtn" data-act="lock-off">Turn off lock</button></div>'
+    :'<div class="lkrow"><button class="linkbtn" data-act="lock-on">&#128274; Lock photos with '+(bioOK?"Face ID or a PIN":"a PIN")+'</button></div>';
   return '<section class="card"><h3>Progress photos</h3><p class="sub" style="margin-top:4px">Tap a slot to take or pick a photo for '+fmt(d)+'. Same lighting and distance each time. Photos stay on this device.</p>'+
     '<button class="btn solid" data-act="cam-open" style="width:100%;margin-top:10px">Hands-free: timer takes all 3</button>'+
     '<div class="pics">'+ANGLES.map(a=>{const id=pics[a[0]],img=id?imgTag(id,a[1]+" photo, "+fmt(d)):"";
       return '<div class="picw"><label class="pic">'+(img||'<span>'+(id?"…":"+")+'</span>')+'<em>'+a[1]+'</em><input type="file" accept="image/*" data-f="pic" data-angle="'+a[0]+'" aria-label="'+a[1]+' photo"></label>'+
         (id?'<button class="picdel" data-act="pic-del" data-angle="'+a[0]+'" aria-label="Delete '+a[1]+' photo">&#10005;</button>':'')+'</div>';}).join("")+
-    '</div><p class="sub" id="picStatus" style="margin-top:8px">'+esc(picMsg)+'</p></section>';
+    '</div><p class="sub" id="picStatus" style="margin-top:8px">'+esc(picMsg)+'</p>'+lockRow+'</section>';
 }
 function fuelHTML(){
   const d=cur,day=getDay(d),mon=wdOf(d)===1;
@@ -1098,6 +1187,7 @@ const photoDates=()=>{const a=[];let x=START;while(x<=END){a.push(x);x=addDays(x
 function compareHTML(){
   const ds=picDates();let o='<section class="card"><h3>Photo compare</h3>';
   if(!ds.length)return o+'<p class="empty">Add photos in the Fuel tab and they show up here, side by side.</p></section>';
+  if(picsLocked())return o+'<p class="sub">&#128274; Your photos are locked.</p><button class="btn solid" data-act="pics-unlock" style="width:100%;margin-top:10px">Unlock photos</button></section>';
   if(!cmpA||ds.indexOf(cmpA)<0)cmpA=ds[0];if(!cmpB||ds.indexOf(cmpB)<0)cmpB=ds[ds.length-1];
   const sel=(id,v)=>'<select class="in" id="'+id+'" data-f="cmp" aria-label="'+(id==="cmpA"?"Left":"Right")+' date">'+ds.map(x=>'<option value="'+x+'"'+(x===v?" selected":"")+'>'+fmt(x)+'</option>').join("")+'</select>';
   o+='<div class="grid2" style="margin-top:10px">'+sel("cmpA",cmpA)+sel("cmpB",cmpB)+'</div>';
@@ -1256,7 +1346,7 @@ function applySwap(scope){
   }
   sw=null;renderSheet();render();
 }
-document.addEventListener("keydown",e=>{if(e.key==="Escape"){if(cam)closeCam();else if(sw)closeSwap();}});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){if(lk)closeLock();else if(cam)closeCam();else if(sw)closeSwap();}});
 
 /* ---------- rendering ---------- */
 function renderHead(){
@@ -1283,6 +1373,15 @@ document.body.addEventListener("click",e=>{
   if(tb){tab=tb.dataset.tab;render();window.scrollTo(0,0);return;}
   const b=e.target.closest("[data-act]");if(!b||b.disabled)return;
   const a=b.dataset.act,d=cur,ex=exOf(b),i=+b.dataset.i;
+  if(a.startsWith("lk-")&&lk){lockAction(a);return;}
+  if(a==="pics-unlock"&&lockCfg){openLock("unlock");return;}
+  if(a==="pics-lock"){picsOpen=false;render();toast("Photos locked");return;}
+  if(a==="lock-on"&&!lockCfg){openLock("pin");return;}
+  if(a==="lock-bio"&&lockCfg&&!picsLocked()){openLock("bio",null,Object.assign({},lockCfg));return;}
+  if(a==="lock-off"&&lockCfg){
+    const off=()=>{if(!confirm("Turn off the photo lock? Anyone using your phone could open your photos in this app."))return;lockCfg=null;saveLock();picsOpen=false;render();toast("Photo lock off");};
+    if(picsLocked())openLock("unlock",off);else off();return;
+  }
   if(a==="cam-open"){openCam();return;}
   if(a==="pic-del"){
     const ang=b.dataset.angle,id=(getDay(d).pics||{})[ang],nm=(ANGLES.find(x=>x[0]===ang)||[ang,ang])[1];if(!id)return;
