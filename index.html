@@ -278,6 +278,22 @@ textarea.sum{width:100%;height:120px;border:1px solid var(--line);border-radius:
 .body .mh{fill:#e5484d}
 .body .mm{fill:#e5484d;opacity:.42}
 .body text{fill:var(--muted);font:700 11px var(--font-b);letter-spacing:.5px}
+.rlist{display:grid;gap:8px}
+.ropen{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:60px;padding:8px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface2);text-align:left;width:100%}
+.ropen b{display:block;font-size:17px}
+.ropen small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
+.btn.back{height:48px;padding:0 16px;font-size:16px;align-self:flex-start}
+.rmac{font:700 24px/1.2 var(--font-d);margin-top:6px}
+.rmac span{font:400 15px var(--font-b);color:var(--muted)}
+.radj,.rsteps{display:grid;gap:8px}
+.radj .chk,.rstep{min-height:52px;font-size:16px}
+.radj .auto{white-space:nowrap}
+.rstep{align-items:flex-start;padding:12px}
+.rstep .box{margin-top:1px}
+.rstep[aria-pressed="true"]>span:last-child{text-decoration:line-through;color:var(--muted)}
+.rlog{height:56px;font-size:18px;margin-top:14px}
+.ring{margin:8px 0 0;padding-left:22px;display:grid;gap:6px;font-size:16px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .swm{display:block;font-style:normal;font-weight:500;font-size:12px;opacity:.75}
 .swapbtn{border:0;background:none;color:var(--accent);font-weight:600;font-size:14px;padding:4px 0;min-height:32px}
 .swnote{font-size:13px;color:var(--muted)}
@@ -1098,6 +1114,8 @@ function picsHTML(day,d){
 }
 function fuelHTML(){
   const d=cur,day=getDay(d),mon=wdOf(d)===1;
+  if(recView==="shop")return shopHTML();
+  if(recView&&recById(recView))return recipeHTML(recById(recView));
   let o='<section class="card" id="fuelTop">'+fuelTop()+'</section>'+waterHTML(day);
   o+='<section class="card"><h3>Body and recovery</h3><div class="grid2" style="margin-top:10px">'+
     '<div><label class="lbl" for="bw">Weight (lb)</label><input class="in" id="bw" inputmode="decimal" data-f="bw" value="'+(day.bw!=null?day.bw:"")+'"></div>'+
@@ -1110,7 +1128,104 @@ function fuelHTML(){
     '<button class="btn full" style="margin-top:8px" data-act="addmeal">Add custom meal</button>';
   const ms=day.meals||[];
   o+='<div style="margin-top:10px">'+(ms.length?ms.map((m,i)=>'<div class="meal"><div>'+esc(m.n)+'<br><span>'+(+m.k||0)+' kcal &middot; '+(+m.p||0)+' g protein</span></div><button class="del" data-act="delmeal" data-i="'+i+'" aria-label="Remove '+esc(m.n)+'">Remove</button></div>').join(""):'<p class="empty">Nothing logged yet.</p>')+'</div></section>';
-  return o+picsHTML(day,d);
+  return o+recipesCard()+picsHTML(day,d);
+}
+
+/* ---------- recipes: Sunday meal prep, 4 servings each. Macros are fixed estimates per serving. ---------- */
+/* Ingredient: q amount, u unit, n name, key = merge id for the shopping list. */
+const RECIPES=[
+  {id:"bbq_salad",n:"BBQ chicken salad",k:680,p:65,
+   ing:[{q:24,u:"oz",n:"cooked chicken breast",key:"chicken"},{q:4,u:"",n:"romaine hearts (or 1 bag chopped romaine)",key:"romaine"},
+     {q:1.5,u:"cup",n:"frozen corn",key:"corn"},{q:1,u:"can (15 oz)",n:"black beans",key:"beans"},{q:4,u:"oz",n:"shredded cheddar or Colby",key:"cheese"},
+     {q:1,u:"small",n:"red onion",key:"onion"},{q:0.25,u:"cup",n:"ranch",key:"ranch"},{q:0.25,u:"cup",n:"BBQ sauce",key:"bbq"},
+     {q:4,u:"",n:"containers",key:"containers"},{q:4,u:"",n:"sauce cups",key:"saucecups"}],
+   steps:["Line up 4 containers.","Microwave the corn for 1 minute to thaw it.","Rinse the beans for 20 seconds.","Slice half the onion thin.",
+     "Fill each container with 3-4 cups lettuce, 1/3 cup corn, 1/3 cup beans, some onion and 1/4 cup cheese.",
+     "Weigh 6 oz chicken per salad (about 1 1/3 cups packed) and keep it in a separate small container.",
+     "Fill each sauce cup with 1 tbsp ranch and 1 tbsp BBQ sauce.","Put everything in the fridge."],
+   eat:"Microwave the chicken for 30-45 seconds, add it and the sauce, close the lid and shake."},
+  {id:"burrito_bowl",n:"Chicken burrito bowl",k:675,p:65,
+   ing:[{q:24,u:"oz",n:"cooked chicken breast",key:"chicken"},{q:1,u:"cup",n:"dry rice (or 2 microwave rice packs)",key:"rice"},
+     {q:1,u:"can (15 oz)",n:"black beans",key:"beans"},{q:1,u:"cup",n:"frozen corn",key:"corn"},{q:4,u:"oz",n:"shredded cheese",key:"cheese"},
+     {q:1,u:"cup",n:"pico de gallo",key:"pico"},{q:1,u:"",n:"lime",key:"lime"},{q:1,u:"tbsp",n:"chili powder (optional)",key:"chili"},{q:1,u:"tsp",n:"cumin (optional)",key:"cumin"},
+     {q:4,u:"",n:"containers",key:"containers"},{q:4,u:"",n:"sauce cups",key:"saucecups"}],
+   steps:["Cook the rice. On the stove: 1 cup rice and 2 cups water, bring to a boil, lid on, low heat 18 minutes, rest 5 minutes, fluff. Or microwave the rice packs.",
+     "Rinse the beans.","Thaw the corn in the microwave.","Cut the lime into wedges.","Chop the chicken and toss it with the spices if you want them.",
+     "Fill each container with 3/4 cup rice, 1/3 cup beans, 1/4 cup corn, 1/4 cup cheese and 6 oz chicken.","Put 1/4 cup pico in each sauce cup.","Put everything in the fridge."],
+   eat:"Microwave for 1 1/2-2 minutes, stirring halfway, then add the pico and a squeeze of lime."}
+];
+const REC_ADJ=[{id:"half",n:"Half cheese",tag:"half cheese",k:-55,p:-3},{id:"chick",n:"Extra 2 oz chicken",tag:"extra 2 oz chicken",k:90,p:17},{id:"ranch",n:"Extra 1 tbsp ranch",tag:"extra 1 tbsp ranch",k:65,p:0}];
+const LS_RTICK="april1-recipe-ticks",LS_SHOP="april1-shop";
+let recView=null;const recAdj={};
+const lsGet=(k,def)=>{try{return JSON.parse(localStorage.getItem(k)||"null")||def;}catch(e){return def;}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}};
+const recById=id=>RECIPES.find(r=>r.id===id);
+function fracTxt(q){
+  const w=Math.floor(q+1e-9),f=Math.round((q-w)*12),F={3:"1/4",4:"1/3",6:"1/2",8:"2/3",9:"3/4"}[f];
+  return F?(w?w+" "+F:F):String(Math.round(q*100)/100);
+}
+const unitTxt=(u,q)=>q>1?({cup:"cups","can (15 oz)":"cans (15 oz)"}[u]||u):u;
+const ingTxt=i=>fracTxt(i.q)+(i.u?" "+unitTxt(i.u,i.q):"")+" "+i.n;
+function recMacros(r){
+  const a=recAdj[r.id]||{};let k=r.k,p=r.p;const tags=[];
+  REC_ADJ.forEach(x=>{if(a[x.id]){k+=x.k;p+=x.p;tags.push(x.tag);}});
+  return {k:k,p:p,name:r.n+(tags.length?" ("+tags.join(", ")+")":"")};
+}
+function recipesCard(){
+  return '<section class="card" id="recipes"><h3>Recipes</h3><p class="sub" style="margin:4px 0 10px">Sunday meal prep. Follow the steps, then log a serving in one tap.</p><div class="rlist">'+
+    RECIPES.map(r=>'<button class="ropen" data-act="rec-open" data-id="'+r.id+'"><span><b>'+esc(r.n)+'</b><small>'+r.k+' kcal &middot; '+r.p+' g protein per serving</small></span><span class="chev" aria-hidden="true">&#8250;</span></button>').join("")+
+    '<button class="ropen" data-act="shop-open"><span><b>&#128722; Shopping list</b><small>Pick recipes, get one combined list</small></span><span class="chev" aria-hidden="true">&#8250;</span></button></div></section>';
+}
+function recipeHTML(r){
+  const m=recMacros(r),a=recAdj[r.id]||{},ticks=lsGet(LS_RTICK,{})[r.id]||[];
+  let o='<button class="btn back" data-act="rec-back">&#8249; Back to Fuel</button>';
+  o+='<section class="card"><h2>'+esc(r.n)+'</h2><p class="rmac" id="recMac">'+m.k+' kcal &middot; '+m.p+' g protein <span>per serving</span></p>'+
+    '<p class="lbl" style="margin-top:12px">Changes for this serving</p><div class="radj">'+
+    REC_ADJ.map(x=>'<button class="chk" data-act="rec-adj" data-id="'+x.id+'" aria-pressed="'+!!a[x.id]+'"><span class="box" aria-hidden="true"></span><span>'+x.n+'</span><span class="auto">'+(x.k>0?"+":"&minus;")+Math.abs(x.k)+' kcal, '+(x.p>0?"+":x.p<0?"&minus;":"")+Math.abs(x.p)+' g</span></button>').join("")+'</div>'+
+    '<button class="btn solid full rlog" data-act="rec-log">Log 1 serving &middot; '+m.k+' kcal, '+m.p+' g</button>'+
+    '<p class="sub" style="margin-top:6px">Adds it to '+(cur===todayStr()?"today":fmt(cur))+'\'s meals.</p></section>';
+  o+='<section class="card"><h3>Ingredients <span class="sub">(4 servings)</span></h3><ul class="ring">'+r.ing.map(i=>'<li>'+esc(ingTxt(i))+'</li>').join("")+'</ul></section>';
+  o+='<section class="card"><div class="exhead"><h3>Prep steps</h3><span class="target">'+ticks.length+' / '+r.steps.length+' done</span></div><div class="rsteps">'+
+    r.steps.map((s,i)=>{const on=ticks.indexOf(i)>=0;return '<button class="chk rstep" data-act="rec-step" data-i="'+i+'" aria-pressed="'+on+'"><span class="box" aria-hidden="true"></span><span><b>'+(i+1)+'.</b> '+esc(s)+(on?' <em class="sr">(done)</em>':'')+'</span></button>';}).join("")+'</div>'+
+    (ticks.length?'<button class="linkbtn" data-act="rec-reset" style="margin-top:10px">Untick all steps</button>':'')+
+    '<h3 class="mt">To eat</h3><p style="margin-top:4px">'+esc(r.eat)+'</p></section>';
+  return o;
+}
+function shopItems(sel){
+  const out=[],idx={};
+  RECIPES.filter(r=>sel.indexOf(r.id)>=0).forEach(r=>r.ing.forEach(i=>{
+    const k=i.key+"|"+i.u;
+    if(idx[k]!=null){out[idx[k]].q+=i.q;}else{idx[k]=out.length;out.push({q:i.q,u:i.u,n:i.n,key:k});}
+  }));
+  return out;
+}
+function shopHTML(){
+  const st=lsGet(LS_SHOP,{sel:RECIPES.map(r=>r.id),got:[]}),items=shopItems(st.sel);
+  let o='<button class="btn back" data-act="rec-back">&#8249; Back to Fuel</button>';
+  o+='<section class="card"><h2>Shopping list</h2><p class="lbl" style="margin-top:12px">Recipes to shop for</p><div class="radj">'+
+    RECIPES.map(r=>'<button class="chk" data-act="shop-pick" data-id="'+r.id+'" aria-pressed="'+(st.sel.indexOf(r.id)>=0)+'"><span class="box" aria-hidden="true"></span><span>'+esc(r.n)+'</span><span class="auto">4 servings</span></button>').join("")+'</div></section>';
+  const got=items.filter(i=>st.got.indexOf(i.key)>=0).length;
+  o+='<section class="card"><div class="exhead"><h3>To buy</h3><span class="target">'+got+' / '+items.length+' in cart</span></div>'+
+    (items.length?'<div class="rsteps">'+items.map(i=>{const on=st.got.indexOf(i.key)>=0;return '<button class="chk rstep" data-act="shop-got" data-key="'+esc(i.key)+'" aria-pressed="'+on+'"><span class="box" aria-hidden="true"></span><span>'+esc(ingTxt(i))+(on?' <em class="sr">(in cart)</em>':'')+'</span></button>';}).join("")+'</div>'+
+      (got?'<button class="linkbtn" data-act="shop-reset" style="margin-top:10px">Untick everything</button>':''):'<p class="empty">Pick a recipe above.</p>')+'</section>';
+  return o;
+}
+function recAction(a,b){
+  if(a==="rec-open"){recView=b.dataset.id;render();window.scrollTo(0,0);return true;}
+  if(a==="shop-open"){recView="shop";render();window.scrollTo(0,0);return true;}
+  if(a==="rec-back"){recView=null;render();const c=$("recipes");if(c)c.scrollIntoView();return true;}
+  const r=recById(recView);
+  if(a==="rec-adj"&&r){const x=recAdj[r.id]=recAdj[r.id]||{};x[b.dataset.id]=!x[b.dataset.id];render();return true;}
+  if(a==="rec-log"&&r){const m=recMacros(r);edit(cur,day=>{day.meals.push({n:m.name,k:m.k,p:m.p,t:Date.now()});});render();toast("Logged "+m.name+": "+m.k+" kcal, "+m.p+" g");return true;}
+  if(a==="rec-step"&&r){const all=lsGet(LS_RTICK,{}),t=all[r.id]=all[r.id]||[],i=+b.dataset.i,j=t.indexOf(i);if(j>=0)t.splice(j,1);else t.push(i);lsSet(LS_RTICK,all);render();return true;}
+  if(a==="rec-reset"&&r){const all=lsGet(LS_RTICK,{});delete all[r.id];lsSet(LS_RTICK,all);render();return true;}
+  if(a==="shop-pick"||a==="shop-got"||a==="shop-reset"){
+    const st=lsGet(LS_SHOP,{sel:RECIPES.map(x=>x.id),got:[]});
+    const flip=(arr,v)=>{const j=arr.indexOf(v);if(j>=0)arr.splice(j,1);else arr.push(v);};
+    if(a==="shop-pick")flip(st.sel,b.dataset.id);else if(a==="shop-got")flip(st.got,b.dataset.key);else st.got=[];
+    lsSet(LS_SHOP,st);render();return true;
+  }
+  return false;
 }
 
 /* ---------- progress tab ---------- */
@@ -1428,7 +1543,7 @@ function exOf(el){const c=el.closest("[data-ex]");return c?findEx(c.getAttribute
 document.body.addEventListener("click",e=>{
   unlockAudio();
   const tb=e.target.closest("[data-tab]");
-  if(tb){tab=tb.dataset.tab;render();window.scrollTo(0,0);return;}
+  if(tb){if(tb.dataset.tab!=="fuel"||tab==="fuel")recView=null;tab=tb.dataset.tab;render();window.scrollTo(0,0);return;}
   const b=e.target.closest("[data-act]");if(!b||b.disabled)return;
   const a=b.dataset.act,d=cur,ex=exOf(b),i=+b.dataset.i;
   if(a.startsWith("lk-")&&lk){lockAction(a);return;}
@@ -1440,6 +1555,7 @@ document.body.addEventListener("click",e=>{
     const off=()=>{if(!confirm("Turn off the photo lock? Anyone using your phone could open your photos in this app."))return;lockCfg=null;saveLock();picsOpen=false;render();toast("Photo lock off");};
     if(picsLocked())openLock("unlock",off);else off();return;
   }
+  if((a.startsWith("rec-")||a.startsWith("shop-"))&&recAction(a,b))return;
   if(a==="mus-zoom"){musBig=!musBig;const y=b.getBoundingClientRect().top;render();const nb=document.querySelector('[data-ex="'+(b.closest("[data-ex]")||{dataset:{}}).dataset.ex+'"] .mus');if(nb)window.scrollBy(0,nb.getBoundingClientRect().top-y);return;}
   if(a==="cam-open"){openCam();return;}
   if(a==="pic-del"){
