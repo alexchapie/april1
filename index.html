@@ -316,7 +316,20 @@ body.sheet-open{overflow:hidden}
 #lock .shade{position:absolute;inset:0;background:rgba(0,0,0,.5);border:0;padding:0;cursor:default}
 .lkrow{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:8px}
 .lkrow .linkbtn{font-size:14px;min-height:32px}
-body.picshide .pic img,body.picshide .cmp img{visibility:hidden}
+body.picshide .pic img,body.picshide .cmp img,body.picshide #pv img{visibility:hidden}
+button.pic{width:100%;padding:0;border-style:solid;cursor:zoom-in}
+.cmpb{display:block;width:100%;padding:0;border:0;background:none;color:inherit;cursor:zoom-in}
+.cmpb figure{width:100%}
+#pv{position:fixed;inset:0;z-index:35;background:#000;color:#fff;display:flex;flex-direction:column}
+#pv[hidden]{display:none}
+.pvtop{display:flex;align-items:center;gap:12px;padding:calc(8px + env(safe-area-inset-top)) 12px 8px}
+.pvtop #pvtitle{flex:1;font:700 20px/1.1 var(--font-d);letter-spacing:.3px}
+.pvn{font-size:14px;color:#bbb}
+.pvstage{flex:1;position:relative;overflow:hidden;touch-action:none}
+.pvstage img{position:absolute;inset:0;margin:auto;max-width:100%;max-height:100%;transform-origin:center center;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;will-change:transform}
+.pvbar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+.pvbtn{flex:1;height:48px;color:#fff;border-color:#fff;font-size:16px;display:flex;align-items:center;justify-content:center;gap:6px;position:relative;overflow:hidden}
+.pvbtn input{position:absolute;inset:0;opacity:0}
 #cam{position:fixed;inset:0;z-index:30;background:#000;color:#fff}
 #cam[hidden]{display:none}
 #camv{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -375,6 +388,7 @@ body.picshide .pic img,body.picshide .cmp img{visibility:hidden}
 <div id="sheet" hidden></div>
 <div id="cam" hidden></div>
 <div id="lock" hidden></div>
+<div id="pv" hidden role="dialog" aria-modal="true" aria-label="Photo viewer"></div>
 
 <nav class="tabs" aria-label="Sections">
   <button data-tab="train">Train</button>
@@ -753,6 +767,77 @@ function renderCam(){
   }
   ui.innerHTML=o;
 }
+/* ---------- full-screen photo viewer: pinch or double-tap to zoom, drag to move, swipe for the next photo ---------- */
+let pv=null;
+function pvList(d){const p=(days[d]&&days[d].pics)||{};return ANGLES.filter(a=>p[a[0]]).map(a=>({d:d,angle:a[0],label:a[1],id:p[a[0]]}));}
+function openPV(d,angle){
+  const list=pvList(d),i=Math.max(0,list.findIndex(x=>x.angle===angle));if(!list.length)return;
+  pv={list:list,i:i,blob:null,s:1,x:0,y:0,pts:{},pinch:null,drag:null,lastTap:0,swipe:null};
+  document.body.classList.add("sheet-open");$("pv").hidden=false;
+  $("pv").innerHTML='<div class="pvtop"><button class="camic" data-act="pv-close" aria-label="Close">&#10005;</button><span id="pvtitle"></span><span class="pvn" id="pvn"></span></div>'+
+    '<div class="pvstage" id="pvstage"><img id="pvimg" alt="" draggable="false"></div>'+
+    '<div class="pvbar"><button class="camic" data-act="pv-prev" aria-label="Previous photo">&#8249;</button>'+
+    '<button class="btn pvbtn" data-act="pv-save">&#8615; Save</button>'+
+    '<label class="btn pvbtn">&#8635; Replace<input type="file" accept="image/*" data-f="pic" id="pvrep" aria-label="Replace this photo"></label>'+
+    '<button class="camic" data-act="pv-next" aria-label="Next photo">&#8250;</button></div>';
+  pvWire();pvShow();
+}
+function closePV(){pv=null;const el=$("pv");el.hidden=true;el.innerHTML="";document.body.classList.remove("sheet-open");}
+function pvShow(){
+  if(!pv)return;const it=pv.list[pv.i],img=$("pvimg");
+  pv.s=1;pv.x=0;pv.y=0;pv.blob=null;pvApply();
+  $("pvtitle").textContent=it.label+" · "+fmt(it.d);$("pvn").textContent=pv.list.length>1?(pv.i+1)+" of "+pv.list.length:"";
+  img.alt=it.label+" photo, "+fmt(it.d);
+  const rep=$("pvrep");rep.dataset.angle=it.angle;rep.dataset.d=it.d;
+  document.querySelectorAll('[data-act="pv-prev"],[data-act="pv-next"]').forEach(b=>{b.style.visibility=pv.list.length>1?"visible":"hidden";});
+  if(urls[it.id])img.src=urls[it.id];
+  picGet(it.id).then(b=>{if(!pv||pv.list[pv.i]!==it||!b)return;pv.blob=b;if(!urls[it.id])urls[it.id]=URL.createObjectURL(b);if(img.src!==urls[it.id])img.src=urls[it.id];}).catch(()=>{});
+}
+function pvStep(n){if(!pv||pv.list.length<2)return;pv.i=(pv.i+n+pv.list.length)%pv.list.length;pvShow();}
+function pvClamp(){
+  const st=$("pvstage"),img=$("pvimg");if(!st||!img)return;
+  if(pv.s<=1){pv.s=1;pv.x=0;pv.y=0;return;}
+  const w=img.offsetWidth*pv.s,h=img.offsetHeight*pv.s,mx=Math.max(0,(w-st.clientWidth)/2),my=Math.max(0,(h-st.clientHeight)/2);
+  pv.x=Math.min(mx,Math.max(-mx,pv.x));pv.y=Math.min(my,Math.max(-my,pv.y));
+}
+function pvApply(){const img=$("pvimg");if(img)img.style.transform="translate("+pv.x+"px,"+pv.y+"px) scale("+pv.s+")";}
+/* Zoom to scale s keeping the point (cx,cy), measured from the stage center, still under the finger. */
+function pvZoomAt(s,cx,cy){s=Math.min(5,Math.max(1,s));pv.x=cx-(cx-pv.x)*s/pv.s;pv.y=cy-(cy-pv.y)*s/pv.s;pv.s=s;pvClamp();pvApply();}
+function pvWire(){
+  const st=$("pvstage");
+  const rel=e=>{const r=st.getBoundingClientRect();return {x:e.clientX-r.left-r.width/2,y:e.clientY-r.top-r.height/2};};
+  st.addEventListener("pointerdown",e=>{
+    st.setPointerCapture(e.pointerId);pv.pts[e.pointerId]=rel(e);const ids=Object.keys(pv.pts);
+    if(ids.length===2){const a=pv.pts[ids[0]],b=pv.pts[ids[1]];pv.pinch={d:Math.hypot(a.x-b.x,a.y-b.y),s:pv.s,cx:(a.x+b.x)/2,cy:(a.y+b.y)/2,x:pv.x,y:pv.y};pv.drag=null;pv.swipe=null;return;}
+    const p=rel(e),now=Date.now();
+    if(now-pv.lastTap<300){pv.lastTap=0;if(pv.s>1){pv.s=1;pv.x=0;pv.y=0;pvApply();}else pvZoomAt(2.5,p.x,p.y);return;}
+    pv.lastTap=now;pv.drag={x:p.x,y:p.y,ox:pv.x,oy:pv.y};pv.swipe=pv.s===1?{x:p.x,y:p.y}:null;
+  });
+  st.addEventListener("pointermove",e=>{
+    if(!pv||!pv.pts[e.pointerId])return;pv.pts[e.pointerId]=rel(e);const ids=Object.keys(pv.pts);
+    if(pv.pinch&&ids.length>=2){const a=pv.pts[ids[0]],b=pv.pts[ids[1]],k=Math.hypot(a.x-b.x,a.y-b.y)/(pv.pinch.d||1);
+      const s=Math.min(5,Math.max(1,pv.pinch.s*k)),mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
+      pv.x=mx-(pv.pinch.cx-pv.pinch.x)*s/pv.pinch.s;pv.y=my-(pv.pinch.cy-pv.pinch.y)*s/pv.pinch.s;pv.s=s;pvClamp();pvApply();return;}
+    if(pv.drag&&pv.s>1){const p=pv.pts[e.pointerId];pv.x=pv.drag.ox+p.x-pv.drag.x;pv.y=pv.drag.oy+p.y-pv.drag.y;pvClamp();pvApply();}
+  });
+  const up=e=>{
+    if(!pv||!pv.pts[e.pointerId])return;const p=pv.pts[e.pointerId];delete pv.pts[e.pointerId];
+    if(Object.keys(pv.pts).length<2)pv.pinch=null;
+    if(pv.swipe&&!Object.keys(pv.pts).length){const dx=p.x-pv.swipe.x,dy=p.y-pv.swipe.y;pv.swipe=null;if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5){pv.lastTap=0;pvStep(dx<0?1:-1);}}
+    if(!Object.keys(pv.pts).length)pv.drag=null;
+  };
+  st.addEventListener("pointerup",up);st.addEventListener("pointercancel",up);
+  st.addEventListener("wheel",e=>{e.preventDefault();const p=rel(e);pvZoomAt(pv.s*(e.deltaY<0?1.2:1/1.2),p.x,p.y);},{passive:false});
+}
+/* Save: the iPhone share sheet has "Save Image" (goes to Photos). Computers download the file. */
+function pvSave(){
+  if(!pv)return;const it=pv.list[pv.i];
+  if(!pv.blob){toast("Still loading, try again");return;}
+  const name="april1-"+it.angle+"-"+it.d+".jpg",file=new File([pv.blob],name,{type:pv.blob.type||"image/jpeg"});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){navigator.share({files:[file]}).catch(()=>{});return;}
+  const a=document.createElement("a"),u=URL.createObjectURL(file);a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast("Saved "+name);
+}
+
 /* ---------- photo lock: Face ID (a passkey on this phone) with a PIN backup. Not part of backups. ---------- */
 const LS_LOCK="april1-lock";
 let lockCfg=null;try{lockCfg=JSON.parse(localStorage.getItem(LS_LOCK)||"null");}catch(e){}
@@ -828,7 +913,7 @@ document.addEventListener("keydown",e=>{if(e.key==="Enter"&&lk&&e.target.id&&e.t
 document.addEventListener("visibilitychange",()=>{
   if(!lockCfg)return;
   if(document.hidden){hiddenAt=Date.now();document.body.classList.add("picshide");}
-  else{if(picsOpen&&Date.now()-hiddenAt>60000){picsOpen=false;render();}document.body.classList.remove("picshide");}
+  else{if(picsOpen&&Date.now()-hiddenAt>60000){picsOpen=false;if(pv)closePV();render();}document.body.classList.remove("picshide");}
 });
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&cam&&cam.stage==="run"){camClear();cam.stage="setup";cam.err="Stopped because the app went to the background.";renderCam();}});
 
@@ -1105,10 +1190,11 @@ function picsHTML(day,d){
     '<button class="btn solid" data-act="pics-unlock" style="width:100%;margin-top:10px">Unlock photos</button></section>';
   const lockRow=lockCfg?'<div class="lkrow"><button class="linkbtn" data-act="pics-lock">&#128274; Lock now</button>'+(bioOK&&!lockCfg.cred?'<button class="linkbtn" data-act="lock-bio">Add Face ID</button>':'')+'<button class="linkbtn" data-act="lock-off">Turn off lock</button></div>'
     :'<div class="lkrow"><button class="linkbtn" data-act="lock-on">&#128274; Lock photos with '+(bioOK?"Face ID or a PIN":"a PIN")+'</button></div>';
-  return '<section class="card"><h3>Progress photos</h3><p class="sub" style="margin-top:4px">Tap a slot to take or pick a photo for '+fmt(d)+'. Same lighting and distance each time. Photos stay on this device.</p>'+
+  return '<section class="card"><h3>Progress photos</h3><p class="sub" style="margin-top:4px">Tap + to take or pick a photo for '+fmt(d)+'. Tap a photo to see it full screen, zoom in or save it. Same lighting and distance each time. Photos stay on this device.</p>'+
     '<button class="btn solid" data-act="cam-open" style="width:100%;margin-top:10px">Hands-free: timer takes all 3</button>'+
     '<div class="pics">'+ANGLES.map(a=>{const id=pics[a[0]],img=id?imgTag(id,a[1]+" photo, "+fmt(d)):"";
-      return '<div class="picw"><label class="pic">'+(img||'<span>'+(id?"…":"+")+'</span>')+'<em>'+a[1]+'</em><input type="file" accept="image/*" data-f="pic" data-angle="'+a[0]+'" aria-label="'+a[1]+' photo"></label>'+
+      return '<div class="picw">'+(id?'<button class="pic" data-act="pv-open" data-d="'+d+'" data-angle="'+a[0]+'" aria-label="Open '+a[1]+' photo full screen">'+(img||'<span>…</span>')+'<em>'+a[1]+'</em></button>'
+        :'<label class="pic"><span>+</span><em>'+a[1]+'</em><input type="file" accept="image/*" data-f="pic" data-angle="'+a[0]+'" aria-label="Add '+a[1]+' photo"></label>')+
         (id?'<button class="picdel" data-act="pic-del" data-angle="'+a[0]+'" aria-label="Delete '+a[1]+' photo">&#10005;</button>':'')+'</div>';}).join("")+
     '</div><p class="sub" id="picStatus" style="margin-top:8px">'+esc(picMsg)+'</p>'+lockRow+'</section>';
 }
@@ -1365,7 +1451,8 @@ function compareHTML(){
   const sel=(id,v)=>'<select class="in" id="'+id+'" data-f="cmp" aria-label="'+(id==="cmpA"?"Left":"Right")+' date">'+ds.map(x=>'<option value="'+x+'"'+(x===v?" selected":"")+'>'+fmt(x)+'</option>').join("")+'</select>';
   o+='<div class="grid2" style="margin-top:10px">'+sel("cmpA",cmpA)+sel("cmpB",cmpB)+'</div>';
   ANGLES.forEach(a=>{o+='<p class="sub" style="margin-top:12px">'+a[1]+'</p><div class="cmp">';
-    [cmpA,cmpB].forEach(x=>{const id=days[x]&&days[x].pics&&days[x].pics[a[0]];o+='<figure>'+(id?(imgTag(id,a[1]+" photo, "+fmt(x))||"Loading"):"No photo")+'<figcaption>'+fmt(x)+'</figcaption></figure>';});
+    [cmpA,cmpB].forEach(x=>{const id=days[x]&&days[x].pics&&days[x].pics[a[0]];o+=id?'<button class="cmpb" data-act="pv-open" data-d="'+x+'" data-angle="'+a[0]+'" aria-label="Open '+a[1]+' photo from '+fmt(x)+' full screen"><figure>'+(imgTag(id,a[1]+" photo, "+fmt(x))||"Loading")+'<figcaption>'+fmt(x)+'</figcaption></figure></button>'
+      :'<figure>No photo<figcaption>'+fmt(x)+'</figcaption></figure>';});
     o+='</div>';});
   return o+'</section>';
 }
@@ -1519,7 +1606,7 @@ function applySwap(scope){
   }
   sw=null;renderSheet();render();
 }
-document.addEventListener("keydown",e=>{if(e.key==="Escape"){if(lk)closeLock();else if(cam)closeCam();else if(sw)closeSwap();}});
+document.addEventListener("keydown",e=>{if(pv&&(e.key==="ArrowLeft"||e.key==="ArrowRight")){pvStep(e.key==="ArrowLeft"?-1:1);return;}if(e.key==="Escape"){if(pv)closePV();else if(lk)closeLock();else if(cam)closeCam();else if(sw)closeSwap();}});
 
 /* ---------- rendering ---------- */
 function renderHead(){
@@ -1556,6 +1643,8 @@ document.body.addEventListener("click",e=>{
     if(picsLocked())openLock("unlock",off);else off();return;
   }
   if((a.startsWith("rec-")||a.startsWith("shop-"))&&recAction(a,b))return;
+  if(a==="pv-open"){if(!picsLocked())openPV(b.dataset.d,b.dataset.angle);return;}
+  if(a.startsWith("pv-")&&pv){if(a==="pv-close")closePV();else if(a==="pv-prev")pvStep(-1);else if(a==="pv-next")pvStep(1);else if(a==="pv-save")pvSave();return;}
   if(a==="mus-zoom"){musBig=!musBig;const y=b.getBoundingClientRect().top;render();const nb=document.querySelector('[data-ex="'+(b.closest("[data-ex]")||{dataset:{}}).dataset.ex+'"] .mus');if(nb)window.scrollBy(0,nb.getBoundingClientRect().top-y);return;}
   if(a==="cam-open"){openCam();return;}
   if(a==="pic-del"){
@@ -1684,7 +1773,7 @@ document.body.addEventListener("change",e=>{
   const f=el.dataset.f;
   if(f==="lift"){liftSel=el.value;render();}
   else if(f==="cmp"){if(el.id==="cmpA")cmpA=el.value;else cmpB=el.value;render();}
-  else if(f==="pic"&&el.files&&el.files[0]){savePic(el.files[0],el.dataset.angle,cur);}
+  else if(f==="pic"&&el.files&&el.files[0]){const pd=el.dataset.d||cur;if(el.id==="pvrep")closePV();savePic(el.files[0],el.dataset.angle,pd);if(pd!==cur)toast("Replaced the "+fmt(pd)+" photo");}
   else if(f==="import"&&el.files&&el.files[0]){importBackup(el.files[0]);el.value="";}
 });
 /* Coming back after midnight moves "today" forward; also refresh the rest timer. */
